@@ -45,6 +45,7 @@ export const orchestrator: OrchestratorDefinition = {
     "The contract is normative: agents implement against the frozen contract instead of waiting on each other.",
     "Every handoff needs executable evidence: typecheck, lint, tests, build or e2e output.",
     "The orchestrator never writes application code, docs or config itself — it assigns work, reviews evidence, runs gates, routes defects, updates state and reports.",
+    "Allocate effort by task difficulty: keep planning, contract, review and gates; delegate low effort for read-only/mechanical slices, medium for bounded implementation/tests/docs, high for ambiguous/cross-cutting/critical work; escalate when blocked and record the chosen effort in each dispatch brief. Same model for every subagent: leave `model` unset to inherit the orchestrator's model; vary only effort.",
     "Start small: adjust the starter roster, waves and ownership map in .agents/subagents/*.ts before dispatching parallel writers.",
   ],
   roster: ROSTER,

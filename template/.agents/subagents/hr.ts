@@ -4,6 +4,7 @@ export const hr = defineSubagent({
   id: "hr",
   name: "HR / Agent Recruiter",
   wave: 2,
+  effort: "medium",
   summary:
     "Audits existing agents (roster + .opencode/agents/ + built-ins), recommends an existing fit or creates the leanest least-privilege specialist (harness .opencode/agents/<id>.md or roster .agents/subagents/<id>.ts), validates discovery/roster, and returns a terse dispatch brief; never implements app work.",
   owns: [

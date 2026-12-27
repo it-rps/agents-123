@@ -10,8 +10,10 @@ orchestrator from scratch, read the checkpoint first.
 ## Rules
 
 - **1 agent = 1 file**, named after its roster id (e.g. `qa-verifier.md`).
-- **When to write:** after each milestone, before long gates/e2e runs, and whenever blocked (including quota/rate-limit errors).
+- **When to write:** after each milestone, at wave boundaries, before long gates/e2e runs, and whenever blocked (including quota/rate-limit errors).
 - Short and factual: exact commands and real results only, never guessed.
+- **Terse external memory:** store paths, exact commands, pass/fail + short excerpts or hashes — never paste raw logs, large diffs or whole files. Put long logs under `.agents/reports/logs/` (git-ignored) and reference them by path.
+- **Terse final replies:** return ≤ 15 lines (files, gates, deviations, blockers); full evidence stays in the checkpoint. Keep checkpoints under 20KB — run `npm run agents:prune -- --apply` between waves for old completed state.
 - Record the `sessionID` both in the checkpoint and in `.agents/state/status.json` at `sessions.<agent-id>`.
 - Never delete verified evidence — summarize it under Verification run / Decisions.
 - Keep `README.md` and `_template.md` tracked; per-agent checkpoints and `status.json` are git-ignored by default.

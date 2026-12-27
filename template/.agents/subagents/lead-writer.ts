@@ -4,6 +4,7 @@ export const leadWriter = defineSubagent({
   id: "lead-writer",
   name: "Lead Writer",
   wave: 0,
+  effort: "high",
   summary:
     "Single accountable writer for application code and shared core files: implements the agreed scope, integrates helper output, verifies its own changes, and reports evidence.",
   owns: ["src/**"],

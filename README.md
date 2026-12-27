@@ -11,6 +11,8 @@ orchestration framework used by RubPhone Trade. Drop it into **any** project
 - **Cold-start resume** — `npm run agents:resume [-- <id>]` prints everything a fresh session needs.
 - **HR / QA loop** — `hr` agent sources the leanest least-privilege specialist when no owner fits; `qa-verifier` owns tests, gates and the QA report. Sanitized `.opencode/agents/{hr,research,fetch}.md` + a `subagent-orchestrator` OpenCode skill are included.
 - **Project pruning** — `npm run agents:prune` (dry-run by default) archives old completed-agent checkpoints + old completed/lost sessions under `.agents/state/archive/<timestamp>/` with sha256 manifest, replaces checkpoints with compact restore stubs, and optionally archives old reports or removes old clean merged git worktrees. Active/pending/blocked/unknown state always refuses (exit 2); never touches memory, contracts, roster, skills, tools or git history.
+- **Public-repo leak guard** — `npm run agents:leak-check` scans staged diffs (`--staged`, default), branch ranges (`--range [<rev>] [--base <ref>]`) or all tracked files (`--all`) for private terms, local home paths, secrets/tokens and forbidden sensitive files before public commits/PRs; optional local config + opt-in git hooks (`--install-hooks`).
+- **Effort allocation & token optimization** — optional `effort: "low" | "medium" | "high"` on agent definitions (starter: lead-writer high, qa-verifier medium, hr medium); all subagents share the orchestrator's model (leave optional `model` unset to inherit; vary only effort); lean resume briefs by default (20 lines / 2000 chars per memory file; `--full` restores 40 / 4000); offline `agents:context -- --assets` inventory with size budgets; context warnings at **>= 40% of `window.limit`** for every model size (never a fixed token count).
 
 ## Requirements
 
@@ -77,7 +79,8 @@ agents-kit-setup --target ../my-app
       types.ts orchestrator.ts index.ts setup.mjs    generic engine
       project.ts            starter project config ({{PROJECT_NAME}} filled in)
       lead-writer.ts qa-verifier.ts hr.ts            minimal generic roster
-    tools/context-usage.mjs agents-learn.ts agents-prune.mjs
+    tools/context-usage.mjs agents-learn.ts agents-prune.mjs agents-leak-check.mjs
+    leak-guard.example.json  copy to git-ignored leak-guard.json for local rules
     memory/README.md _template.md project-profile.md (generated from a scan of the target)
     state/status.json checkpoints/{README.md,_template.md}
     state/archive/ (created only by agents:prune --apply)
@@ -87,9 +90,10 @@ agents-kit-setup --target ../my-app
 ```
 
 It also patches (idempotently) `package.json` scripts — `agents:plan`,
-`agents:resume`, `agents:context`, `agents:learn`, `agents:prune`, `agents:setup` — appends
+`agents:resume`, `agents:context`, `agents:learn`, `agents:prune`,
+`agents:leak-check`, `agents:setup` — appends
 missing local-only `.gitignore` entries (logs, `status.json`, per-agent
-checkpoints, `state/archive/`, `.prune.lock`), scans `package.json` + common folders for the starter
+checkpoints, `state/archive/`, `.prune.lock`, `.agents/leak-guard.json`), scans `package.json` + common folders for the starter
 `project-profile.md`, and runs `agents:plan` when `node_modules/.bin/tsx`
 exists (otherwise prints next steps). Re-running skips existing files unless
 `--force`.
@@ -109,24 +113,29 @@ All project-specific configuration lives in `.agents/subagents/project.ts`:
 - `waves` — every agent in exactly one wave (`agent.wave` must equal the plan wave)
 - `contractFile` (normative contract, default `.agents/contracts/ui-contract.md`) and `stateFile` (`.agents/state/status.json`)
 
-Agent definition (`defineSubagent`): `id`, `name`, `wave`, `summary`, `owns`
-(exclusive, no overlap), `mustNotTouch`, `dependsOn` (earlier waves only),
-`contractDependsOn` (same wave only), `inputs`, `outputs`, `verification`,
-`handoff`. The starter roster has `lead-writer` (wave 0, `src/**`),
-`qa-verifier` (wave 1, `tests/**` + `e2e/**` + `.agents/reports/**`) and `hr`
-(wave 2, on-demand support). Split `src/**` into non-overlapping specialists as
-the project grows.
+Agent definition (`defineSubagent`): `id`, `name`, `wave`, optional `effort`
+(`"low" | "medium" | "high"`), optional advisory `model` override (standard: leave unset so
+every subagent inherits the orchestrator's model), `summary`, `owns` (exclusive, no overlap),
+`mustNotTouch`, `dependsOn` (earlier waves only), `contractDependsOn` (same
+wave only), `inputs`, `outputs`, `verification`, `handoff`. The starter roster
+has `lead-writer` (wave 0, `src/**`, `effort: "high"`), `qa-verifier` (wave 1,
+`tests/**` + `e2e/**` + `.agents/reports/**`, `effort: "medium"`) and `hr`
+(wave 2, on-demand support, `effort: "medium"`). Split `src/**` into
+non-overlapping specialists as the project grows.
 
 ## Daily workflow
 
 ```bash
 npm run agents:plan                      # validate roster + print waves, ownership map, live status
-npm run agents:resume                    # cold-start briefs for every agent (checkpoints + memory)
-npm run agents:resume -- qa-verifier     # one agent's brief
+npm run agents:resume                    # cold-start briefs for every agent (lean memory excerpts)
+npm run agents:resume -- qa-verifier     # one agent's brief (add --full for 40 lines / 4000 chars)
 npm run agents:learn -- qa-verifier "Run db:reset before e2e."
-npm run agents:context -- --all          # optional: OpenCode context-window usage
+npm run agents:context -- --all          # optional: OpenCode context-window usage (warn >= 40% of window)
+npm run agents:context -- --assets       # offline scan: largest context assets + size warnings
 npm run agents:prune                     # dry-run: list prune candidates (writes nothing)
 npm run agents:prune -- --apply          # archive completed checkpoints/sessions after inactivity
+npm run agents:leak-check                # staged private-term/path/secret/file scan (exit 1 on findings)
+npm run agents:leak-check -- --range     # scan branch vs base before public push/PR
 npm run agents:setup -- --target ../other --name "Other"
 ```
 
@@ -189,7 +198,63 @@ candidates.
 - `.agents/memory/project-profile.md` — shared project facts (stack, commands, structure, ports, non-secret test accounts, domain rules).
 - `.agents/memory/<agent-id>.md` — append-only timestamped lessons (`- YYYY-MM-DD: lesson`).
 - `npm run agents:learn -- <agent-id> "<lesson>"` validates the id against the roster, creates the file with a short header if missing, appends the bullet and prints the path.
-- Resume briefs embed the last 40 lines / 4000 chars of the project profile and the agent's memory; `agents:plan` shows `Memory: .agents/memory (N files, project-profile present|missing)`.
+- Resume briefs embed the last 20 lines / 2000 chars per file by default (lean); `agents:resume -- <id> --full` restores 40 lines / 4000 chars. `agents:plan` shows `Memory: .agents/memory (N files, project-profile present|missing)`.
+
+## Public repo leak guard (`agents:leak-check`)
+
+Use before pushing to a public repo or opening a PR (also when a public contributor commits): run `npm run agents:leak-check -- --range` (or `--staged` / `--all`). Never include private project names, client names, local home paths, secrets or internal file contents in public branches, commits or PR descriptions; the orchestrator verifies a clean scan before any public push/PR and reports findings to the owning agent. Setup does **not** install git hooks automatically — hooks are opt-in.
+
+```bash
+node .agents/tools/agents-leak-check.mjs                # default --staged scan (added lines + staged paths)
+node .agents/tools/agents-leak-check.mjs --range        # merge-base(base,HEAD)..HEAD added lines + committed paths
+node .agents/tools/agents-leak-check.mjs --range HEAD --base main
+node .agents/tools/agents-leak-check.mjs --all          # tracked text files (skips binary and >1MB)
+node .agents/tools/agents-leak-check.mjs --json         # { ok, mode, filesScanned, findings: [{rule,path,line,excerpt}], config? }
+node .agents/tools/agents-leak-check.mjs --install-hooks  # opt-in pre-commit (--staged) + pre-push (--range)
+```
+
+Flags: `--staged` (default), `--range [<rev>]` (rev defaults to `HEAD`; accepts `A..B`), `--base <ref>` (range only; default resolution `origin/HEAD` → `origin/main` → `main`), `--all`, `--project <dir>` (default tool's repo root; must be a git repo), `--config <path>` (default `.agents/leak-guard.json`, optional), `--json`, `--install-hooks`, `-h/--help`. Modes are mutually exclusive; scan modes are rejected with `--install-hooks`.
+
+Local config (`.agents/leak-guard.json`, git-ignored; example at `.agents/leak-guard.example.json`; the config path itself is forbidden in public diffs):
+
+```json
+{ "terms": ["private-term"], "patterns": ["internal-[0-9]+"], "allow": ["docs/public/**", "tests/fixtures/"] }
+```
+
+All keys are optional string arrays: `terms` are case-insensitive literals, `patterns` are case-insensitive RegExp (invalid regex exits 2), `allow` skips matching changed paths (simple globs `*`, `**`, `?` or path prefixes) and can override forbidden-file matches. Malformed config JSON/schema exits 2.
+
+Built-in rules (always on, findings sorted deterministically by path/line/rule):
+- `private-path` — absolute user home paths (macOS/Linux home directories, Windows user-profile directories).
+- `secret-private-key` — `-----BEGIN … PRIVATE KEY-----` blocks.
+- `secret-token` — GitHub tokens (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), AWS `AKIA…` keys, Slack `xox[baprs]-…`, generic JWTs (`eyJ….eyJ…`), `Authorization: Bearer <token>`.
+- `forbidden-file` — `.env` / `.env.*` EXCEPT `.env.example`, `.env.sample`, `.env.template`; `*.pem`, `*.key`, `*.p12`, `*.pfx`; `.agents/leak-guard.json`; `.agents/state/archive/**`; `.agents/state/.prune.lock`; `.agents/state/status.json`; `.agents/state/checkpoints/**` EXCEPT `README.md`/`_template.md`; `.agents/memory/*.md` EXCEPT `README.md`/`_template.md`.
+
+Secret/path values are always redacted in reports; excerpts of term/pattern matches are sanitized and truncated to 80 chars, so matched secrets are never printed. Exit codes: `0` clean; `1` findings; `2` usage/config/git error.
+
+`--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `.git/hooks/pre-push` (`--range`) that `cd` to the repo root; idempotent when the `# agents-kit leak-check` marker is present, refuses (exit 2) to overwrite foreign hooks. Hooks are optional and never installed by `agents:setup`.
+
+## Effort allocation
+
+The orchestrator is the most capable/broadest agent: it keeps planning, decisions, contract edits, review and gates itself and delegates bounded slices, splitting subagent effort by task difficulty. Agent definitions may declare an optional `effort: "low" | "medium" | "high"` showing the suggested default in `agents:resume` briefs and `agents:plan` (the orchestrator may raise or lower it per task and records the chosen effort in each dispatch brief).
+
+- **low** — read-only exploration/lookup, mechanical edits, formatting, rote renames; use a narrow brief with a strict output format.
+- **medium** — bounded implementation/tests/docs slice against the frozen contract.
+- **high** — ambiguous/cross-cutting design, security/correctness-critical work, tricky debugging, defect triage or integration review.
+- Escalate when blocked/ambiguous/contradictory; drop to low for mechanical follow-up. If the harness lacks effort control, emulate it via scope, brief detail and checkpoint depth. Never assign high effort to trivial reads; never use low for contract/security decisions.
+
+## Model metadata
+
+**Standard policy: every subagent uses the orchestrator's model — dispatch every subagent with that same model, or leave `model` unset so it inherits the orchestrator's model. Subagents differ only by `effort` (low/medium/high), which is the differentiation lever.** `model` metadata exists only for an explicit, deliberate override if ever truly needed. Optional `SubagentDefinition.model` is advisory documentation for dispatch: the engine validates only that it is a non-empty string when set and shows it in `agents:plan` / `agents:resume` (`Model: unset — inherits orchestrator model` when omitted); it never changes runtime dispatch behavior — the harness must pass the actual model. If a deliberate override is chosen, record it and the rationale in the dispatch brief.
+
+## Token & context optimization
+
+- Delegate broad reads/searches to `explore` helpers and request exact `file:line` plus short excerpts/conclusions; keep searches out of the main context.
+- Use narrow briefs with only the needed contract section, ownership boundaries, inputs and gates; don't paste whole files or logs into prompts/briefs.
+- Shorter resume briefs are the default: memory excerpts are capped at 20 lines / 2000 chars per file; use `agents:resume -- <id> --full` only when the 40 lines / 4000 chars tail is truly needed (disk files remain authoritative).
+- Cap shell output (`head`/`tail`), use targeted reads (`rg`, `read` offset/limit), batch independent tool calls, and avoid re-reading unchanged files or re-running unchanged gates.
+- Keep checkpoints as external memory: paths, exact commands, pass/fail + hashes/short excerpts — never paste raw logs, large diffs or whole files; return terse final replies (≤ 15 lines) with full evidence on disk.
+- Prune old completed state between waves (`npm run agents:prune -- --apply`); inspect prompt assets offline with `npm run agents:context -- --assets` (warns when contract > 40KB, checkpoint > 20KB, memory > 8KB, report > 50KB, status > 32KB; archive totals reported separately).
+- Check `agents:context` at task start, wave boundaries and before big reads/long gates (not every step). **Primary warning rule: `>= 40%` of `window.limit` for every model size — never a fixed token count** (e.g. 1M window warns at 400k, 512k at 204.8k, 256k at 102.4k). The `<= 20k` headroom-to-compaction check is only an additional late safety net, never a replacement. When warned (or when the orchestrator decides context is expensive), update the checkpoint and split/handoff remaining work; compact only at planned wave boundaries — not mid-task after loading big outputs.
 
 ## OpenCode skill & harness agents
 

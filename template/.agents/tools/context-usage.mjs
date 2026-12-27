@@ -12,21 +12,68 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(HERE, "..", "..");
-const STATUS_FILE = path.join(REPO_ROOT, ".agents", "state", "status.json");
+const DEFAULT_PROJECT_ROOT = path.resolve(HERE, "..", "..");
+const ASSET_TOP_N = 10;
+const ASSET_TOKEN_DIVISOR = 4;
+const ASSET_WARN_BYTES = {
+  contract: 40 * 1024,
+  checkpoint: 20 * 1024,
+  memory: 8 * 1024,
+  report: 50 * 1024,
+  state: 32 * 1024,
+};
+const ASSET_KIND_RULES = [
+  {
+    kind: "contract",
+    prefix: ".agents/contracts/",
+    threshold: ASSET_WARN_BYTES.contract,
+    suggestion:
+      "reference only the needed contract section in briefs; split or trim the contract",
+  },
+  {
+    kind: "checkpoint",
+    prefix: ".agents/state/checkpoints/",
+    threshold: ASSET_WARN_BYTES.checkpoint,
+    suggestion:
+      "after a wave completes run `npm run agents:prune -- --apply`; keep checkpoints terse (paths, commands, decisions, next steps)",
+  },
+  {
+    kind: "memory",
+    prefix: ".agents/memory/",
+    threshold: ASSET_WARN_BYTES.memory,
+    suggestion:
+      "trim memory to timeless bullets (briefs inject lean excerpts; move task state to checkpoints)",
+  },
+  {
+    kind: "report",
+    prefix: ".agents/reports/",
+    threshold: ASSET_WARN_BYTES.report,
+    suggestion:
+      "archive old reports with `npm run agents:prune -- --reports --apply`; keep raw logs under .agents/reports/logs/",
+  },
+  {
+    kind: "state",
+    exact: ".agents/state/status.json",
+    threshold: ASSET_WARN_BYTES.state,
+    suggestion:
+      "prune old completed/lost sessions with `npm run agents:prune -- --apply`",
+  },
+];
 
 const CURRENT_LABEL = "orchestrator (current)";
 const DEFAULT_LABEL = "current";
-const WARN_PERCENT = 70;
+const WARN_PERCENT = 40;
 const WARN_HEADROOM = 20_000;
-const WARN_TEXT =
-  "⚠ context ใกล้เต็ม: เขียน checkpoint ทันที แล้วแบ่งงานให้ helper / ตัดงานต่อ";
+const WARN_TEXT = `⚠ context ≥${WARN_PERCENT}% ของ window: เขียน checkpoint ทันที แล้วแบ่งงานให้ helper / ตัดงานต่อ`;
 const TIMEOUT_MS = 15_000;
 
-const USAGE = `Usage: npm run agents:context -- [options] [sessionID]
+const USAGE = `Usage: node .agents/tools/context-usage.mjs [mode] [options] [sessionID]
+       npm run agents:context -- [mode] [options] [sessionID]
 
-Show context-window usage for an OpenCode session. Queries the local OpenCode
-experimental API: /api/experimental/session/<sessionID>/context/usage
+Show context-window usage for an OpenCode session or scan local context assets.
+
+Query mode (default; reads the local OpenCode experimental API):
+  /api/experimental/session/<sessionID>/context/usage
 
 Targets:
   (no args)          Current session from $OPENCODE_SESSION_ID
@@ -35,8 +82,24 @@ Targets:
                      plus the current $OPENCODE_SESSION_ID (deduped, labeled
                      "${CURRENT_LABEL}")
 
+Offline asset mode (no OpenCode API needed):
+  --assets           Scan .agents/** context assets for prompt bloat and report
+                     the largest files with bytes + estimated tokens
+                     (bytes/${ASSET_TOKEN_DIVISOR}, rounded). Warnings when a
+                     prompt-relevant file exceeds its budget:
+                       contract   > ${ASSET_WARN_BYTES.contract / 1024}KB  (.agents/contracts/**)
+                       checkpoint > ${ASSET_WARN_BYTES.checkpoint / 1024}KB  (.agents/state/checkpoints/**)
+                       memory     > ${ASSET_WARN_BYTES.memory / 1024}KB   (.agents/memory/**)
+                       report     > ${ASSET_WARN_BYTES.report / 1024}KB  (.agents/reports/**, excludes logs/)
+                       status     > ${ASSET_WARN_BYTES.state / 1024}KB  (.agents/state/status.json)
+                     .agents/state/archive/** is excluded from assets and
+                     reported as separate archive totals. Symlinks are skipped.
+                     Warnings include targeted suggestions; exit stays 0.
+
 Options:
-  --json             Print machine-readable JSON (array of session entries)
+  --json             Print machine-readable JSON (query: array; assets: object)
+  --project <dir>    Project root for --assets and status.json lookup
+                     (default: repo root derived from this tool's location)
   -h, --help         Show this help
 
 Examples:
@@ -45,8 +108,11 @@ Examples:
   npm run agents:context -- --all
   npm run agents:context -- --all --json
   npm run agents:context -- --json
+  npm run agents:context -- --assets
+  npm run agents:context -- --assets --json
+  npm run agents:context -- --assets --project ../other
 
-How to read the numbers:
+How to read the query numbers:
   estimatedTotal        Estimated tokens currently in the session context
   window.limit          Model context window size
   window.compactionTrigger  estimatedTotal near this value triggers compaction
@@ -56,28 +122,78 @@ How to read the numbers:
   compactionCount       How many times this session has been auto-compacted
   percent               estimatedTotal / window.limit * 100 (1 decimal)
 
-Threshold rule: >= ${WARN_PERCENT}% of limit OR <= ${WARN_HEADROOM.toLocaleString("en-US")} tokens of headroom to the
-trigger -> write/update your checkpoint and split remaining work to helpers /
-a fresh session. Warnings are informational; exit code stays 0.
+Warning threshold (query mode): the PRIMARY rule is >= ${WARN_PERCENT}% of window.limit for EVERY model
+size — never a fixed token count. Examples at ${WARN_PERCENT}%:
+  1M window   -> warn at 400,000 tokens
+  512k window -> warn at 204,800 tokens
+  256k window -> warn at 102,400 tokens
+A late headroom guard (<= ${WARN_HEADROOM.toLocaleString("en-US")} tokens to compactionTrigger) is kept only as an
+additional late safety net; it never replaces the ${WARN_PERCENT}% rule. On either warning:
+write/update your checkpoint and split remaining work to helpers or a fresh
+session. Warnings are informational; exit code stays 0.
 
-Exit codes: 0 when at least one query succeeded (warnings are not errors);
-1 on usage error or when every queried session failed.`;
+Token-saving guidance:
+  Run agents:context at task start, wave boundaries and before big reads or
+  long gates (not every step). At >= ${WARN_PERCENT}% of window.limit (all model sizes): update the
+  checkpoint, then split/handoff remaining work. Compact only at planned wave
+  boundaries — not mid-task after loading big outputs. Keep context assets lean:
+  prune completed state, trim memory and checkpoints, summarize reports, and
+  reference files/sections by path instead of pasting them into prompts (prefer
+  targeted rg + read offset/limit; cap command output with head/tail).
+
+Exit codes: 0 when at least one query succeeded or --assets scanned cleanly
+(warnings are not errors); 1 on usage error or when every queried session
+failed.`;
 
 function parseArgs(argv) {
-  const opts = { all: false, json: false, help: false, sessionID: undefined };
-  for (const arg of argv) {
+  const opts = {
+    all: false,
+    assets: false,
+    json: false,
+    help: false,
+    project: null,
+    sessionID: undefined,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
     if (arg === "--") continue;
     if (arg === "--all" || arg === "--roster") opts.all = true;
+    else if (arg === "--assets") opts.assets = true;
     else if (arg === "--json") opts.json = true;
     else if (arg === "--help" || arg === "-h") opts.help = true;
-    else if (arg.startsWith("-")) return { error: `Unknown option: ${arg}` };
+    else if (arg === "--project") {
+      const value = argv[i + 1];
+      if (!value || value.startsWith("-")) return { error: "--project requires a directory" };
+      opts.project = value;
+      i += 1;
+    } else if (arg.startsWith("--project=")) {
+      const value = arg.slice("--project=".length);
+      if (!value) return { error: "--project requires a directory" };
+      opts.project = value;
+    } else if (arg.startsWith("-")) return { error: `Unknown option: ${arg}` };
     else if (opts.sessionID !== undefined) return { error: `Unexpected extra argument: ${arg}` };
     else opts.sessionID = arg;
   }
   if (opts.all && opts.sessionID !== undefined) {
     return { error: "Cannot combine --all/--roster with a positional sessionID." };
   }
+  if (opts.assets && (opts.all || opts.sessionID !== undefined)) {
+    return { error: "Cannot combine --assets with --all/--roster or a sessionID." };
+  }
   return opts;
+}
+
+function resolveProjectRoot(projectArg) {
+  const raw = projectArg ?? DEFAULT_PROJECT_ROOT;
+  const abs = path.resolve(process.cwd(), raw);
+  let stat;
+  try {
+    stat = fs.statSync(abs);
+  } catch {
+    throw new Error(`project root does not exist: ${abs}`);
+  }
+  if (!stat.isDirectory()) throw new Error(`project root is not a directory: ${abs}`);
+  return fs.realpathSync(abs);
 }
 
 function asFiniteNumber(value) {
@@ -196,16 +312,17 @@ function querySession(sessionID) {
   return { ok: true, usage: normalizeUsage(data, sessionID) };
 }
 
-function readRosterSessions() {
+function readRosterSessions(projectRoot) {
+  const statusFile = path.join(projectRoot, ".agents", "state", "status.json");
   const entries = [];
-  if (!fs.existsSync(STATUS_FILE)) {
+  if (!fs.existsSync(statusFile)) {
     return {
       entries,
-      warnings: [`status file not found: ${path.relative(REPO_ROOT, STATUS_FILE)}`],
+      warnings: [`status file not found: ${path.relative(projectRoot, statusFile)}`],
     };
   }
   try {
-    const raw = JSON.parse(fs.readFileSync(STATUS_FILE, "utf8"));
+    const raw = JSON.parse(fs.readFileSync(statusFile, "utf8"));
     const sessions =
       raw && typeof raw === "object" && !Array.isArray(raw) ? raw.sessions : undefined;
     if (sessions && typeof sessions === "object" && !Array.isArray(sessions)) {
@@ -219,7 +336,7 @@ function readRosterSessions() {
     const message = error && error.message ? error.message : String(error);
     return {
       entries,
-      warnings: [`could not read ${path.relative(REPO_ROOT, STATUS_FILE)}: ${message}`],
+      warnings: [`could not read ${path.relative(projectRoot, statusFile)}: ${message}`],
     };
   }
   return { entries, warnings: [] };
@@ -318,6 +435,149 @@ function renderTable(entries) {
   return lines.join("\n");
 }
 
+function assetMeta(relPath) {
+  for (const rule of ASSET_KIND_RULES) {
+    if (rule.exact ? relPath === rule.exact : relPath.startsWith(rule.prefix)) {
+      return { kind: rule.kind, threshold: rule.threshold, suggestion: rule.suggestion };
+    }
+  }
+  return { kind: "other", threshold: null, suggestion: null };
+}
+
+function estimateTokens(bytes) {
+  return Math.round(bytes / ASSET_TOKEN_DIVISOR);
+}
+
+function scanContextAssets(projectRoot) {
+  const agentsDir = path.join(projectRoot, ".agents");
+  let rootStat;
+  try {
+    rootStat = fs.lstatSync(agentsDir);
+  } catch {
+    throw new Error(`no .agents directory under project root: ${projectRoot}`);
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(`.agents is not a directory: ${agentsDir}`);
+  }
+
+  const assets = [];
+  const archive = { files: 0, bytes: 0, estimatedTokens: 0 };
+  const stack = [""];
+  while (stack.length > 0) {
+    const relDir = stack.pop();
+    const absDir = relDir ? path.join(agentsDir, ...relDir.split("/")) : agentsDir;
+    let entries;
+    try {
+      entries = fs.readdirSync(absDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
+      const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
+      const abs = path.join(absDir, entry.name);
+      let stat;
+      try {
+        stat = fs.lstatSync(abs);
+      } catch {
+        continue;
+      }
+      if (stat.isSymbolicLink()) continue;
+      if (stat.isDirectory()) {
+        stack.push(rel);
+        continue;
+      }
+      if (!stat.isFile()) continue;
+      const fullRel = `.agents/${rel}`;
+      if (fullRel.startsWith(".agents/state/archive/")) {
+        archive.files += 1;
+        archive.bytes += stat.size;
+        continue;
+      }
+      if (fullRel.startsWith(".agents/reports/logs/")) continue;
+      const meta = assetMeta(fullRel);
+      const bytes = stat.size;
+      const estimatedTokens = estimateTokens(bytes);
+      const warning = meta.threshold !== null && bytes > meta.threshold;
+      const item = {
+        path: fullRel,
+        kind: meta.kind,
+        bytes,
+        estimatedTokens,
+      };
+      if (warning) {
+        item.warning = true;
+        item.thresholdBytes = meta.threshold;
+        item.suggestion = meta.suggestion;
+      }
+      assets.push(item);
+    }
+  }
+  archive.estimatedTokens = estimateTokens(archive.bytes);
+
+  const totals = {
+    files: assets.length,
+    bytes: assets.reduce((sum, item) => sum + item.bytes, 0),
+    estimatedTokens: assets.reduce((sum, item) => sum + item.estimatedTokens, 0),
+  };
+  const largest = [...assets]
+    .sort((a, b) => b.bytes - a.bytes || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .slice(0, ASSET_TOP_N);
+  const warnings = assets
+    .filter((item) => item.warning === true)
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .map((item) => ({
+      path: item.path,
+      kind: item.kind,
+      bytes: item.bytes,
+      estimatedTokens: item.estimatedTokens,
+      thresholdBytes: item.thresholdBytes,
+      suggestion: item.suggestion,
+    }));
+
+  return {
+    ok: true,
+    mode: "assets",
+    root: projectRoot,
+    totals,
+    archive,
+    largest,
+    warnings,
+  };
+}
+
+function renderAssets(result) {
+  const lines = [];
+  lines.push(
+    `agents:context assets root=${result.root} files=${result.totals.files} bytes=${result.totals.bytes} estTokens=${result.totals.estimatedTokens} warnings=${result.warnings.length} archiveFiles=${result.archive.files} archiveBytes=${result.archive.bytes} archiveEstTokens=${result.archive.estimatedTokens}`,
+  );
+  lines.push("largest assets:");
+  if (result.largest.length === 0) {
+    lines.push("  (none)");
+  } else {
+    for (const item of result.largest) {
+      const warn = item.warning ? "  WARN" : "";
+      lines.push(
+        `  ${String(item.bytes).padStart(9)}B  ~${String(item.estimatedTokens).padStart(8)} tok  ${item.kind.padEnd(10)}  ${item.path}${warn}`,
+      );
+    }
+  }
+  if (result.warnings.length === 0) {
+    lines.push("warnings: none");
+  } else {
+    lines.push("warnings:");
+    for (const warning of result.warnings) {
+      lines.push(
+        `  WARN ${warning.path} (${warning.kind}) ${warning.bytes}B > ${warning.thresholdBytes}B (~${warning.estimatedTokens} tok) — ${warning.suggestion}`,
+      );
+    }
+  }
+  lines.push(
+    "tip: keep prompt-relevant assets small; prune old state (`npm run agents:prune -- --apply`), trim memory/checkpoints, and reference contract sections by path.",
+  );
+  return lines.join("\n");
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   if ("error" in opts) {
@@ -331,12 +591,20 @@ function main() {
     return;
   }
 
+  const projectRoot = resolveProjectRoot(opts.project);
+  if (opts.assets) {
+    const result = scanContextAssets(projectRoot);
+    if (opts.json) console.log(JSON.stringify(result, null, 2));
+    else console.log(renderAssets(result));
+    return;
+  }
+
   const currentSessionID = asString(process.env.OPENCODE_SESSION_ID);
   let targets = [];
   let statusWarnings = [];
 
   if (opts.all) {
-    const roster = readRosterSessions();
+    const roster = readRosterSessions(projectRoot);
     statusWarnings = roster.warnings;
     const seen = new Set();
     for (const entry of roster.entries) {
@@ -349,7 +617,7 @@ function main() {
       targets.push({ label: CURRENT_LABEL, sessionID: currentSessionID });
     }
   } else if (opts.sessionID) {
-    const { entries } = readRosterSessions();
+    const { entries } = readRosterSessions(projectRoot);
     const match = entries.find((entry) => entry.sessionID === opts.sessionID);
     targets = [{ label: match ? match.agent : "session", sessionID: opts.sessionID }];
   } else if (currentSessionID) {
@@ -363,8 +631,12 @@ function main() {
   }
 
   if (targets.length === 0) {
+    const statusRel = path.relative(
+      projectRoot,
+      path.join(projectRoot, ".agents", "state", "status.json"),
+    );
     console.error(
-      `context-usage: no sessionID found in ${path.relative(REPO_ROOT, STATUS_FILE)} (sessions.*) and OPENCODE_SESSION_ID is not set.`,
+      `context-usage: no sessionID found in ${statusRel} (sessions.*) and OPENCODE_SESSION_ID is not set.`,
     );
     process.exitCode = 1;
     return;
@@ -402,6 +674,6 @@ try {
   main();
 } catch (error) {
   const message = error && error.message ? error.message : String(error);
-  console.error(`context-usage: unexpected error: ${message}`);
+  console.error(`context-usage: ${message}`);
   process.exitCode = 1;
 }

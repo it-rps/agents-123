@@ -56,6 +56,11 @@ export function isAgentSessionState(value: unknown): value is AgentSessionState 
   );
 }
 
+/** Suggested reasoning effort for a subagent's tasks (orchestrator may adjust per task). */
+export type EffortLevel = "low" | "medium" | "high";
+
+export const EFFORT_LEVELS: readonly EffortLevel[] = ["low", "medium", "high"];
+
 /** Dispatch wave number. Lower waves run first; gaps are allowed. */
 export type Wave = number;
 
@@ -63,6 +68,16 @@ export interface SubagentDefinition {
   readonly id: SubagentId;
   readonly name: string;
   readonly wave: Wave;
+  /** Suggested effort level; omitted means the orchestrator chooses by task difficulty. */
+  readonly effort?: EffortLevel;
+  /**
+   * Advisory model metadata for dispatch. Standard policy: every subagent uses
+   * the orchestrator's model, so leave this unset to inherit it; vary only
+   * `effort` by task difficulty. Set this only for an explicit, deliberate
+   * override. The engine only documents it; the harness must pass the actual
+   * model. Omitted inherits the orchestrator model.
+   */
+  readonly model?: string;
   readonly summary: string;
   /** Glob-like paths this agent is the ONLY writer of. */
   readonly owns: readonly string[];
