@@ -64,7 +64,7 @@ Options:
 
 What it does:
   - copies the generic engine + starter project.ts/agents/tools/memory/state templates
-  - copies sanitized .opencode/agents/{hr,research,fetch}.md + the subagent-orchestrator skill
+  - copies sanitized .opencode/agents/{hr,research,fetch}.md + the \`agents-123\` skill (trigger \`123\` / \`@agents-123\` = act as orchestrator for the whole session)
   - scans the target into .agents/memory/project-profile.md
   - adds missing package.json scripts (agents:plan, agents:resume, agents:context, agents:learn, agents:prune, agents:leak-check, agents:setup)
   - appends missing .gitignore entries (local logs/state/checkpoints/archive/prune lock/leak-guard config)

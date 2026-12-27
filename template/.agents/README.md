@@ -29,7 +29,7 @@ Installed into **{{PROJECT_NAME}}** by `npm run agents:setup`.
   reports/          QA reports (logs ignored)
 .opencode/
   agents/           custom harness agents: hr, research, fetch
-  skills/subagent-orchestrator/SKILL.md   OpenCode skill for using this framework
+  skills/agents-123/SKILL.md   OpenCode skill (trigger `123` / `@agents-123` = orchestrator whole session)
 ```
 
 ## Setup into another project
@@ -42,7 +42,7 @@ npm run agents:setup -- --target ../other --name "My App"
 
 Flags: `--target <dir>` (required), `--name "<Project Name>"` (default: target folder basename), `--force` (overwrite existing files), `--dry-run` (list actions, write nothing), `--help`.
 
-The installer copies the generic engine, starter `project.ts` + agents (`lead-writer` (effort high), `qa-verifier` (medium), `hr` (medium)), tools (`context-usage.mjs`, `agents-learn.ts`, `agents-prune.mjs`, `agents-leak-check.mjs`), `leak-guard.example.json`, memory/state/checkpoint templates, sanitized `.opencode/agents/{hr,research,fetch}.md` and the skill, patches `package.json` scripts (`agents:plan`, `agents:resume`, `agents:context`, `agents:learn`, `agents:prune`, `agents:leak-check`, `agents:setup`), appends `.gitignore` entries (including `.agents/state/archive/`, `.agents/state/.prune.lock` and `.agents/leak-guard.json`), scans the target (`package.json`, common folders) into `.agents/memory/project-profile.md`, and runs `agents:plan` when `tsx` is available. It never edits the target's `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself. Setup **never installs git hooks**; leak-check hooks are opt-in via `agents:leak-check --install-hooks`. The prune and leak-check tools are plain Node ESM and work standalone (no `package.json` required) via `node .agents/tools/<tool>.mjs`.
+The installer copies the generic engine, starter `project.ts` + agents (`lead-writer` (effort high), `qa-verifier` (medium), `hr` (medium)), tools (`context-usage.mjs`, `agents-learn.ts`, `agents-prune.mjs`, `agents-leak-check.mjs`), `leak-guard.example.json`, memory/state/checkpoint templates, sanitized `.opencode/agents/{hr,research,fetch}.md` and the `agents-123` skill (send `123` or `@agents-123` to act as orchestrator for the whole session), patches `package.json` scripts (`agents:plan`, `agents:resume`, `agents:context`, `agents:learn`, `agents:prune`, `agents:leak-check`, `agents:setup`), appends `.gitignore` entries (including `.agents/state/archive/`, `.agents/state/.prune.lock` and `.agents/leak-guard.json`), scans the target (`package.json`, common folders) into `.agents/memory/project-profile.md`, and runs `agents:plan` when `tsx` is available. It never edits the target's `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself. Setup **never installs git hooks**; leak-check hooks are opt-in via `agents:leak-check --install-hooks`. The prune and leak-check tools are plain Node ESM and work standalone (no `package.json` required) via `node .agents/tools/<tool>.mjs`.
 
 ## Customize `project.ts`
 

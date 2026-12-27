@@ -62,7 +62,7 @@ test("model metadata guidance documents same-model-different-effort policy", () 
     "README.md",
     "template/.agents/README.md",
     "template/.agents/AGENTS.snippet.md",
-    "template/.opencode/skills/subagent-orchestrator/SKILL.md",
+    "template/.opencode/skills/agents-123/SKILL.md",
   ];
   for (const rel of docs) {
     const content = read(rel);
@@ -114,7 +114,7 @@ test("setup install copies model-aware types, orchestrator and model docs to a t
     /Model metadata/,
   );
   assert.match(
-    fs.readFileSync(path.join(target, ".opencode/skills/subagent-orchestrator/SKILL.md"), "utf8"),
+    fs.readFileSync(path.join(target, ".opencode/skills/agents-123/SKILL.md"), "utf8"),
     /## Model metadata/,
   );
 });

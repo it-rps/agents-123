@@ -186,7 +186,7 @@ test("docs and engine use the 40% primary rule for all model sizes and contain n
     "README.md",
     "template/.agents/README.md",
     "template/.agents/AGENTS.snippet.md",
-    "template/.opencode/skills/subagent-orchestrator/SKILL.md",
+    "template/.opencode/skills/agents-123/SKILL.md",
     "template/.agents/state/checkpoints/README.md",
     "template/.agents/state/checkpoints/_template.md",
     "template/.agents/memory/README.md",
@@ -202,7 +202,7 @@ test("docs and engine use the 40% primary rule for all model sizes and contain n
     "README.md",
     "template/.agents/README.md",
     "template/.agents/AGENTS.snippet.md",
-    "template/.opencode/skills/subagent-orchestrator/SKILL.md",
+    "template/.opencode/skills/agents-123/SKILL.md",
   ];
   for (const rel of ruleFiles) {
     const content = fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
@@ -214,7 +214,7 @@ test("docs and engine use the 40% primary rule for all model sizes and contain n
     "README.md",
     "template/.agents/README.md",
     "template/.agents/AGENTS.snippet.md",
-    "template/.opencode/skills/subagent-orchestrator/SKILL.md",
+    "template/.opencode/skills/agents-123/SKILL.md",
   ]) {
     const content = fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
     assert.match(content, /1M/, `${rel} must give the 1M example`);

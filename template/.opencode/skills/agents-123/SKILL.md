@@ -1,9 +1,15 @@
 ---
-name: subagent-orchestrator
-description: Set up and run a portable roster-as-code subagent orchestration framework (.agents/subagents, waves, exclusive ownership, checkpoints, self-learning memory, HR/QA loop) in any project — use when installing agents-kit / agents:setup into a new project, or when coordinating subagents in a project that already has .agents/subagents/project.ts.
+name: agents-123
+description: "Trigger keywords: when the user sends `123` or mentions `@agents-123` (legacy `@subagent-orchestrator` alias), load this skill and act as the orchestrator for the ENTIRE session (plan/resume/dispatch waves, exclusive ownership, gates, checkpoints, leak-check). Also use to set up and run the portable roster-as-code agents-kit / subagent orchestration framework (.agents/subagents, waves, exclusive ownership, checkpoints, self-learning memory, HR/QA loop) in any project — installing agents-kit / agents:setup into a new project, or coordinating subagents in a project that already has .agents/subagents/project.ts."
 ---
 
-# Subagent Orchestrator (`.agents/` framework)
+# agents-123 — Subagent Orchestrator (`.agents/` framework)
+
+## Trigger `123` / `@agents-123` (whole session)
+
+When the main session agent receives `123` or is mentioned as `@agents-123` (legacy `@subagent-orchestrator` alias), it **is the orchestrator for the rest of the session** — not a generic assistant. It must not revert to generic assistant behavior even in a brand-new session that received `123`.
+
+As orchestrator it: plans and resumes work, validates the roster, dispatches agents wave by wave with narrow briefs, enforces exclusive file ownership, and **never writes app code, docs or config itself**; keeps integration gates green and routes defects to the owning agent; dispatches **every subagent with the orchestrator's model** (same model for all subagents — leave `model` unset to inherit; differentiate only by `effort` low/medium/high); keeps checkpoints as external memory and requires terse reports (≤ 15 lines, full evidence on disk); and runs `agents:leak-check` before any public push/PR.
 
 Use this skill when you need to **install** the portable orchestration framework into a project, or **run** the orchestration workflow in a project that already has `.agents/subagents/project.ts`.
 

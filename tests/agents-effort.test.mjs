@@ -79,7 +79,7 @@ test("effort allocation guidance is documented in kit docs, template docs and sk
     "README.md",
     "template/.agents/README.md",
     "template/.agents/AGENTS.snippet.md",
-    "template/.opencode/skills/subagent-orchestrator/SKILL.md",
+    "template/.opencode/skills/agents-123/SKILL.md",
   ];
   for (const rel of docs) {
     const content = read(rel);
@@ -137,7 +137,7 @@ test("setup install copies effort metadata, types and guidance into a temp targe
     ".agents/subagents/project.ts",
     ".agents/README.md",
     ".agents/AGENTS.snippet.md",
-    ".opencode/skills/subagent-orchestrator/SKILL.md",
+    ".opencode/skills/agents-123/SKILL.md",
   ]) {
     assert.ok(fs.existsSync(path.join(target, rel)), `${rel} must be installed`);
   }

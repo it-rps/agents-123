@@ -9,7 +9,7 @@ orchestration framework used by RubPhone Trade. Drop it into **any** project
 - **Checkpoints + state** — `.agents/state/status.json` and per-agent checkpoints so work survives compaction, rate limits and restarts.
 - **Self-learning memory** — `.agents/memory/project-profile.md` + append-only `.agents/memory/<agent-id>.md`; `npm run agents:learn -- <id> "<lesson>"`; resume briefs embed memory excerpts.
 - **Cold-start resume** — `npm run agents:resume [-- <id>]` prints everything a fresh session needs.
-- **HR / QA loop** — `hr` agent sources the leanest least-privilege specialist when no owner fits; `qa-verifier` owns tests, gates and the QA report. Sanitized `.opencode/agents/{hr,research,fetch}.md` + a `subagent-orchestrator` OpenCode skill are included.
+- **HR / QA loop** — `hr` agent sources the leanest least-privilege specialist when no owner fits; `qa-verifier` owns tests, gates and the QA report. Sanitized `.opencode/agents/{hr,research,fetch}.md` + the `agents-123` OpenCode skill (send `123` or `@agents-123` to act as orchestrator for the whole session) are included.
 - **Project pruning** — `npm run agents:prune` (dry-run by default) archives old completed-agent checkpoints + old completed/lost sessions under `.agents/state/archive/<timestamp>/` with sha256 manifest, replaces checkpoints with compact restore stubs, and optionally archives old reports or removes old clean merged git worktrees. Active/pending/blocked/unknown state always refuses (exit 2); never touches memory, contracts, roster, skills, tools or git history.
 - **Public-repo leak guard** — `npm run agents:leak-check` scans staged diffs (`--staged`, default), branch ranges (`--range [<rev>] [--base <ref>]`) or all tracked files (`--all`) for private terms, local home paths, secrets/tokens and forbidden sensitive files before public commits/PRs; optional local config + opt-in git hooks (`--install-hooks`).
 - **Effort allocation & token optimization** — optional `effort: "low" | "medium" | "high"` on agent definitions (starter: lead-writer high, qa-verifier medium, hr medium); all subagents share the orchestrator's model (leave optional `model` unset to inherit; vary only effort); lean resume briefs by default (20 lines / 2000 chars per memory file; `--full` restores 40 / 4000); offline `agents:context -- --assets` inventory with size budgets; context warnings at **>= 40% of `window.limit`** for every model size (never a fixed token count).
@@ -86,7 +86,7 @@ agents-kit-setup --target ../my-app
     state/archive/ (created only by agents:prune --apply)
   .opencode/
     agents/{hr,research,fetch}.md
-    skills/subagent-orchestrator/SKILL.md
+    skills/agents-123/SKILL.md   OpenCode skill (trigger `123` / `@agents-123` = orchestrator whole session)
 ```
 
 It also patches (idempotently) `package.json` scripts — `agents:plan`,
@@ -258,7 +258,7 @@ The orchestrator is the most capable/broadest agent: it keeps planning, decision
 
 ## OpenCode skill & harness agents
 
-- Skill: `.opencode/skills/subagent-orchestrator/SKILL.md` — tells OpenCode when/how to install the kit and run the plan/resume/learn workflow.
+- Skill: `.opencode/skills/agents-123/SKILL.md` — send `123` or mention `@agents-123` in the main session to load it and act as orchestrator for the whole session; it also tells OpenCode when/how to install the kit and run the plan/resume/learn workflow.
 - Harness agents: `.opencode/agents/hr.md` (agent recruiter, least-privilege specialist creation), `research.md` (read-only web research), `fetch.md` (read-only explicit URL fetching). `research`/`fetch` are harness-only, not roster entries.
 - Verify discovery from the target repo root: `opencode api get /api/agent -H "x-opencode-directory: $(pwd)"`.
 
