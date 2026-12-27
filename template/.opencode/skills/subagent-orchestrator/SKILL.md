@@ -32,10 +32,10 @@ Flags: `--target <dir>` (required), `--name "<Project Name>"` (default: target f
 
 What setup does:
 
-1. Copies the generic engine (`.agents/subagents/{types,orchestrator,index}.ts`, `setup.mjs`) + starter `project.ts` and agents (`lead-writer`, `qa-verifier`, `hr`), tools (`context-usage.mjs`, `agents-learn.ts`), memory + state templates, sanitized `.opencode/agents/{hr,research,fetch}.md`, and this skill's directory.
+1. Copies the generic engine (`.agents/subagents/{types,orchestrator,index}.ts`, `setup.mjs`) + starter `project.ts` and agents (`lead-writer`, `qa-verifier`, `hr`), tools (`context-usage.mjs`, `agents-learn.ts`, `agents-prune.mjs`), memory + state templates, sanitized `.opencode/agents/{hr,research,fetch}.md`, and this skill's directory.
 2. Scans the target (`package.json`, `src/`, `tests/`, `e2e/`, `docs/`, `.env.example`, …) and writes a starter `.agents/memory/project-profile.md`.
-3. Patches `package.json` scripts (idempotent): `agents:plan`, `agents:resume`, `agents:context`, `agents:learn`, `agents:setup`.
-4. Appends `.gitignore` entries for local-only state/logs/checkpoints (without duplicating existing lines).
+3. Patches `package.json` scripts (idempotent): `agents:plan`, `agents:resume`, `agents:context`, `agents:learn`, `agents:prune`, `agents:setup`.
+4. Appends `.gitignore` entries for local-only state/logs/checkpoints/archive/prune lock (without duplicating existing lines).
 5. Never overwrites existing files unless `--force`; never edits the target's `AGENTS.md` — paste `.agents/AGENTS.snippet.md` into it yourself.
 6. Runs `agents:plan` when `node_modules/.bin/tsx` exists (otherwise prints next steps: install `tsx`).
 
@@ -57,6 +57,8 @@ npm run agents:resume                   # all cold-start briefs (incl. project p
 npm run agents:resume -- <agent-id>     # one brief
 npm run agents:learn -- <agent-id> "<lesson>"
 npm run agents:context -- --all         # optional: OpenCode context-window usage
+npm run agents:prune                    # dry-run prune report (writes nothing)
+npm run agents:prune -- --apply         # archive old completed state between waves
 ```
 
 1. **Plan** — edit `project.ts` + agent files; `npm run agents:plan` must print `Roster validation: OK`.
@@ -65,6 +67,7 @@ npm run agents:context -- --all         # optional: OpenCode context-window usag
 4. **Gates** — a wave's exit gate must be green before the next wave; defects go back to the owning agent, then the gate is re-run.
 5. **Self-learning memory** — at task completion each agent records durable, timeless lessons with `npm run agents:learn -- <id> "<lesson>"` (append-only in `.agents/memory/<id>.md`; shared facts in `.agents/memory/project-profile.md`; no secrets, no task status). Briefs automatically include memory excerpts.
 6. **Resume** — after compaction/restart/rate limit, read `status.json` + checkpoint + memory and resume the stored session first (`subagent({ sessionID })`); otherwise cold-start from `npm run agents:resume -- <id>`.
+7. **Prune** — between waves when no agents are active, run `node .agents/tools/agents-prune.mjs` (dry-run default, no writes/lock) then `--apply`. Archives old completed-agent checkpoints (replaced by compact stubs) and old `completed`/`lost` sessions into `.agents/state/archive/<UTC-timestamp>/` with sha256 manifest + original `status.json` backup; flags `--older-than` (default `30d`), `--max-checkpoint-size` (default `1MB`), `--reports` (opt-in, excludes `README.md`/`logs/**`, `.archived` pointer stubs), `--worktrees` (opt-in, stale metadata + old clean merged worktrees only; never deletes branch refs), `--force`, `--restore <archive-id> --apply`, `--purge-archive --apply --force --older-than <dur>`, `--json`, `--project <dir>`, `--base <ref>`. Active/pending/blocked/unknown agents and active-ish/recent sessions refuse exit `2`; stale records older than cutoff still refuse unless `--force` and are never removed; never touches memory, contracts, `.agents/subagents/**`, skills, tools, README/template files, `AGENTS.md`, docs, source/tests/config, `.env*`, secrets or git history/branches; symlinks skipped. Exit `0` success/dry-run/clean, `1` usage/config/partial failure (manifest path printed), `2` safety refusal.
 
 ## HR / QA loop
 
