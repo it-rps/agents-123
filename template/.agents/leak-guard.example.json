@@ -1,0 +1,5 @@
+{
+  "terms": ["example-private-term"],
+  "patterns": ["example-internal-[0-9]+"],
+  "allow": ["docs/public/**", "tests/fixtures/**"]
+}

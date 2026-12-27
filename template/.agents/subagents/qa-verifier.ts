@@ -4,6 +4,7 @@ export const qaVerifier = defineSubagent({
   id: "qa-verifier",
   name: "QA & Integration Verifier",
   wave: 1,
+  effort: "medium",
   summary:
     "Writes and runs automated tests and integration checks against the contract, executes the project gates, reports defects to the orchestrator, and owns the QA report.",
   owns: ["tests/**", "e2e/**", ".agents/reports/**"],

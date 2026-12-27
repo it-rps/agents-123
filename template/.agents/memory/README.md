@@ -19,7 +19,7 @@ facts and lessons that stay useful across tasks and sessions.
 - **Timestamped bullets** — `- YYYY-MM-DD: lesson` (one concise sentence or two per bullet).
 - **Timeless & reusable** — capture gotchas, verified commands, env quirks, design constraints, "always/never" rules. Not task status.
 - **No secrets** — never store tokens, API keys, real passwords, connection strings, or personal data. Demo/test accounts are fine.
-- **Keep it short** — briefs inject only the last 40 lines / 4000 chars per file.
+- **Keep it short** — briefs inject only the last 20 lines / 2000 chars per file by default (lean); `npm run agents:resume -- <id> --full` raises caps to 40 lines / 4000 chars. Move task state to checkpoints; keep timeless bullets only.
 
 ## Recording a lesson
 
@@ -31,6 +31,6 @@ The CLI validates `<agent-id>` against the project roster, creates `.agents/memo
 
 ## How memory is used
 
-- `npm run agents:resume` / `npm run agents:resume -- <id>` embeds the project profile and that agent's memory excerpt in the brief, and instructs the agent to record durable lessons at task completion.
+- `npm run agents:resume` / `npm run agents:resume -- <id>` embeds lean excerpts (20 lines / 2000 chars) of the project profile and that agent's memory in the brief; add `--full` for 40 lines / 4000 chars. It also instructs the agent to record durable lessons at task completion.
 - `npm run agents:plan` prints `Memory: .agents/memory (N files, project-profile present|missing)`.
 - Refresh `project-profile.md` when the stack, commands, ports or accounts change.

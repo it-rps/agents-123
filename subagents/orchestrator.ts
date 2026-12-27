@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { project } from "./project";
 import {
   CHECKPOINT_DIR,
+  EFFORT_LEVELS,
   MEMORY_DIR,
   PROJECT_PROFILE_FILE,
   checkpointFileFor,
@@ -29,8 +30,28 @@ export const STATE_FILE = project.stateFile;
 const ROSTER: readonly SubagentDefinition[] = project.orchestrator.roster;
 const WAVES: readonly WavePlan[] = project.orchestrator.waves;
 
-const MEMORY_MAX_LINES = 40;
-const MEMORY_MAX_CHARS = 4000;
+const MEMORY_LEAN_MAX_LINES = 20;
+const MEMORY_LEAN_MAX_CHARS = 2000;
+const MEMORY_FULL_MAX_LINES = 40;
+const MEMORY_FULL_MAX_CHARS = 4000;
+
+const USAGE = `Usage: tsx .agents/subagents/orchestrator.ts [--resume [agentId]] [--full]
+
+Commands:
+  (no args)             Validate roster + print plan, waves, ownership map, status
+  --resume [agentId]    Cold-start brief(s) with checkpoint + memory excerpts
+                        (lean default caps: ${MEMORY_LEAN_MAX_LINES} lines / ${MEMORY_LEAN_MAX_CHARS} chars per memory file)
+  --full                With --resume: use full memory caps (${MEMORY_FULL_MAX_LINES} lines / ${MEMORY_FULL_MAX_CHARS} chars)
+  -h, --help            Show this help
+
+Memory excerpts are lean by default to save tokens; disk files stay authoritative.
+Use --full only when an agent needs the longer memory tail. Token discipline:
+prefer targeted search + read offset/limit over whole files, cap long command
+output, batch independent calls, keep checkpoints terse, compact only at planned
+wave boundaries, and prune old completed state with agents:prune --apply.
+Context threshold: warn at >= 40% of window.limit for every model size (e.g.
+400k on 1M, 204.8k on 512k, 102.4k on 256k); the <= 20k headroom guard is only
+a late safety net. Never use a fixed token threshold instead of the percentage.`;
 
 export function getSubagent(id: SubagentId): SubagentDefinition {
   const found = ROSTER.find((agent) => agent.id === id);
@@ -75,6 +96,16 @@ export function validateRoster(
     if (agent.outputs.length === 0) issues.push(`${agent.id}: outputs must not be empty`);
     if (agent.verification.length === 0) issues.push(`${agent.id}: verification must not be empty`);
     if (agent.handoff.trim().length === 0) issues.push(`${agent.id}: handoff must not be empty`);
+    if (agent.effort !== undefined && !EFFORT_LEVELS.includes(agent.effort)) {
+      issues.push(
+        `${agent.id}: invalid effort "${String(agent.effort)}" (expected one of ${EFFORT_LEVELS.join(", ")})`,
+      );
+    }
+    if (agent.model !== undefined) {
+      if (typeof agent.model !== "string" || agent.model.trim().length === 0) {
+        issues.push(`${agent.id}: model must be a non-empty string when set`);
+      }
+    }
   }
 
   for (const agent of roster) {
@@ -211,15 +242,22 @@ export function runnableSubagents(
 }
 
 /** Read the tail of a memory file (line- and char-capped), or null if absent. */
-function readMemoryExcerpt(root: string, relativePath: string): string | null {
+function readMemoryExcerpt(
+  root: string,
+  relativePath: string,
+  caps: { readonly maxLines: number; readonly maxChars: number } = {
+    maxLines: MEMORY_LEAN_MAX_LINES,
+    maxChars: MEMORY_LEAN_MAX_CHARS,
+  },
+): string | null {
   const fullPath = path.join(root, relativePath);
   if (!fs.existsSync(fullPath)) return null;
   try {
     const raw = fs.readFileSync(fullPath, "utf8").replace(/\r\n/g, "\n").trimEnd();
-    const lineClipped = raw.split("\n").slice(-MEMORY_MAX_LINES).join("\n");
+    const lineClipped = raw.split("\n").slice(-caps.maxLines).join("\n");
     const clipped =
-      lineClipped.length > MEMORY_MAX_CHARS
-        ? lineClipped.slice(-MEMORY_MAX_CHARS)
+      lineClipped.length > caps.maxChars
+        ? lineClipped.slice(-caps.maxChars)
         : lineClipped;
     const trimmed = clipped.trim();
     return trimmed.length > 0 ? trimmed : null;
@@ -267,6 +305,12 @@ export function renderPlan(state: OrchestrationState = loadState()): string {
       const contract =
         agent.contractDependsOn.length > 0 ? agent.contractDependsOn.join(", ") : "none";
       lines.push(`      depends on: ${hard} | contract: ${contract}`);
+      lines.push(
+        `      effort: ${agent.effort ?? "unset (orchestrator chooses low/medium/high by task difficulty)"} — differentiation lever`,
+      );
+      lines.push(
+        `      model: ${agent.model ?? "unset — inherits orchestrator model"} (standard: same model as orchestrator; only effort varies)`,
+      );
       const session = state.sessions?.[agent.id];
       const sessionID = session?.sessionID ?? "-";
       const sessionState = session?.state ? ` [${session.state}]` : "";
@@ -290,7 +334,15 @@ export function renderPlan(state: OrchestrationState = loadState()): string {
   return lines.join("\n");
 }
 
-function renderAgentBrief(agent: SubagentDefinition, state: OrchestrationState): string {
+function renderAgentBrief(
+  agent: SubagentDefinition,
+  state: OrchestrationState,
+  options: { readonly full?: boolean } = {},
+): string {
+  const full = options.full === true;
+  const memoryCaps = full
+    ? { maxLines: MEMORY_FULL_MAX_LINES, maxChars: MEMORY_FULL_MAX_CHARS }
+    : { maxLines: MEMORY_LEAN_MAX_LINES, maxChars: MEMORY_LEAN_MAX_CHARS };
   const session = state.sessions?.[agent.id];
   const status = state.agents[agent.id] ?? "pending";
   const checkpoint = session?.checkpoint ?? checkpointFileFor(agent.id);
@@ -305,6 +357,20 @@ function renderAgentBrief(agent: SubagentDefinition, state: OrchestrationState):
   lines.push(`Agent:          ${agent.name} (${agent.id})`);
   lines.push(`Wave:           ${agent.wave}`);
   lines.push(`Status:         ${status}`);
+  lines.push(
+    `Effort:         ${
+      agent.effort
+        ? `${agent.effort} — suggested; orchestrator may raise/lower low|medium|high by task difficulty`
+        : "unset — orchestrator chooses low/medium/high by task difficulty"
+    }`,
+  );
+  lines.push(
+    `Model:          ${
+      agent.model
+        ? `${agent.model} — explicit override (standard: use the orchestrator's model for all subagents)`
+        : "unset — inherits orchestrator model (standard: every subagent shares the orchestrator model; effort is the differentiation lever)"
+    }`,
+  );
   lines.push(`Stored session: ${sessionLine}`);
   lines.push(`Checkpoint:     ${checkpoint}`);
   if (session?.updatedAt) lines.push(`Session update: ${session.updatedAt}`);
@@ -323,11 +389,15 @@ function renderAgentBrief(agent: SubagentDefinition, state: OrchestrationState):
   for (const command of agent.verification) lines.push(`  - ${command}`);
   lines.push(`Handoff:        ${agent.handoff}`);
 
-  const projectProfile = readMemoryExcerpt(REPO_ROOT, PROJECT_PROFILE_FILE);
+  const projectProfile = readMemoryExcerpt(REPO_ROOT, PROJECT_PROFILE_FILE, memoryCaps);
   const agentMemoryPath = memoryFileFor(agent.id);
-  const agentMemory = readMemoryExcerpt(REPO_ROOT, agentMemoryPath);
+  const agentMemory = readMemoryExcerpt(REPO_ROOT, agentMemoryPath, memoryCaps);
   lines.push("");
-  lines.push("Memory (self-learning excerpts — timeless lessons; disk is authoritative):");
+  lines.push(
+    `Memory (self-learning excerpts — timeless lessons; disk is authoritative; ${
+      full ? "full" : "lean"
+    } caps ${memoryCaps.maxLines} lines / ${memoryCaps.maxChars} chars; use --full for ${MEMORY_FULL_MAX_LINES}/${MEMORY_FULL_MAX_CHARS}):`,
+  );
   if (projectProfile) {
     lines.push(`  Project profile (${PROJECT_PROFILE_FILE}):`);
     for (const line of projectProfile.split("\n")) lines.push(`    | ${line}`);
@@ -353,7 +423,7 @@ function renderAgentBrief(agent: SubagentDefinition, state: OrchestrationState):
     );
   }
   lines.push(
-    `  b. New session: read AGENTS.md, ${project.contractFile}, your definition .agents/subagents/${agent.id}.ts, ${project.stateFile}, your checkpoint ${checkpoint}, and your memory ${agentMemoryPath}; inspect existing files before editing. If a needed capability has no suitable agent/owner, report the gap to the orchestrator — the hr agent (.opencode/agents/hr.md) sources/creates it; never edit agent definitions or config yourself.`,
+    `  b. New session: read AGENTS.md, only the needed section of ${project.contractFile}, your definition .agents/subagents/${agent.id}.ts, ${project.stateFile}, your checkpoint ${checkpoint}, and your memory ${agentMemoryPath}; prefer targeted search + \`read\` with offset/limit over whole files; inspect existing files before editing. If a needed capability has no suitable agent/owner, report the gap to the orchestrator — the hr agent (.opencode/agents/hr.md) sources/creates it; never edit agent definitions or config yourself.`,
   );
   lines.push(
     "  c. Continue from the checkpoint's Next steps; do not redo work already verified in the checkpoint.",
@@ -371,7 +441,10 @@ function renderAgentBrief(agent: SubagentDefinition, state: OrchestrationState):
     `  g. Write full evidence (exact commands + results) and next steps to your checkpoint; return a terse final reply (files, gates, deviations, blockers ≤ ~15 lines). At task completion, record durable timeless lessons with \`npm run agents:learn -- ${agent.id} "<lesson>"\` (append-only, no secrets).`,
   );
   lines.push(
-    `  h. Context check: run \`npm run agents:context\` at start and before big context loads (reading large files, long gates, spawning helpers); if >= 70% of window.limit or headroom to compactionTrigger <= 20k tokens, write/update your checkpoint (${checkpoint}) immediately and delegate/split remaining work to helpers or a fresh session — near the trigger stop loading new context and hand off via checkpoint + terse report.`,
+    `  h. Context check: run \`npm run agents:context\` at task start, wave boundaries, and before big reads/long gates (not every step). At >= 40% of window.limit for every model size (e.g. 400k on 1M, 204.8k on 512k, 102.4k on 256k): update your checkpoint (${checkpoint}) immediately and delegate/split remaining work to helpers or a fresh session. A <= 20k headroom-to-compaction warning is only a late safety net and never replaces the 40% rule. Compact only at planned wave boundaries — not mid-task from loading big outputs.`,
+  );
+  lines.push(
+    "  i. Token discipline: prefer targeted search (`rg`) + `read` with offset/limit over whole files; pipe long command/test output through `head`/`tail`; batch independent tool calls; never paste large files/logs/diffs into prompts or briefs — record facts by path/hash/exact command plus a short excerpt; treat checkpoints as external memory; do not re-read unchanged files or re-run unchanged gates.",
   );
   return lines.join("\n");
 }
@@ -384,15 +457,19 @@ function renderAgentBrief(agent: SubagentDefinition, state: OrchestrationState):
 export function renderResumeBrief(
   state: OrchestrationState = loadState(),
   agentId?: SubagentId,
+  options: { readonly full?: boolean } = {},
 ): string {
-  if (agentId) return renderAgentBrief(getSubagent(agentId), state);
+  if (agentId) return renderAgentBrief(getSubagent(agentId), state, options);
+  const caps = options.full
+    ? `${MEMORY_FULL_MAX_LINES} lines / ${MEMORY_FULL_MAX_CHARS} chars (--full)`
+    : `${MEMORY_LEAN_MAX_LINES} lines / ${MEMORY_LEAN_MAX_CHARS} chars (lean default; add --full for ${MEMORY_FULL_MAX_LINES}/${MEMORY_FULL_MAX_CHARS})`;
   const header = [
     `${project.name} — Resume Briefs (${ROSTER.length} agents)`,
     `State: ${project.stateFile} (updated ${state.updatedAt})`,
     `Checkpoints: ${CHECKPOINT_DIR}/<agent-id>.md | orchestrator: ${CHECKPOINT_DIR}/orchestrator.md (protocol: ${CHECKPOINT_DIR}/README.md)`,
-    `Memory: ${renderMemoryStats()}`,
+    `Memory: ${renderMemoryStats()} | excerpts capped at ${caps}`,
   ].join("\n");
-  return [header, ...ROSTER.map((agent) => renderAgentBrief(agent, state))].join("\n\n");
+  return [header, ...ROSTER.map((agent) => renderAgentBrief(agent, state, options))].join("\n\n");
 }
 
 function isSubagentId(value: string): value is SubagentId {
@@ -400,7 +477,14 @@ function isSubagentId(value: string): value is SubagentId {
 }
 
 function main(): void {
-  const args = process.argv.slice(2);
+  const rawArgs = process.argv.slice(2).filter((arg) => arg !== "--");
+  const full = rawArgs.includes("--full");
+  const args = rawArgs.filter((arg) => arg !== "--full");
+
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(USAGE);
+    return;
+  }
   const issues = validateRoster();
 
   if (args.includes("--resume")) {
@@ -412,7 +496,7 @@ function main(): void {
     }
     const rest = args.filter((arg) => arg !== "--resume");
     if (rest.length > 1 || (rest.length === 1 && rest[0]?.startsWith("--"))) {
-      console.error("Usage: orchestrator.ts [--resume [agentId]]");
+      console.error("Usage: orchestrator.ts [--resume [agentId]] [--full]");
       process.exitCode = 1;
       return;
     }
@@ -424,13 +508,20 @@ function main(): void {
       return;
     }
     const state = loadState();
-    console.log(renderResumeBrief(state, requested));
+    console.log(renderResumeBrief(state, requested, { full }));
+    return;
+  }
+
+  if (full) {
+    console.error("--full is only valid with --resume");
+    console.error(USAGE);
+    process.exitCode = 1;
     return;
   }
 
   if (args.length > 0) {
     console.error(`Unknown argument${args.length > 1 ? "s" : ""}: ${args.join(" ")}`);
-    console.error("Usage: orchestrator.ts [--resume [agentId]]");
+    console.error("Usage: orchestrator.ts [--resume [agentId]] [--full]");
     process.exitCode = 1;
     return;
   }
