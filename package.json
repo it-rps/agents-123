@@ -1,6 +1,6 @@
 {
   "name": "agents-kit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Portable, self-learning subagent orchestration kit for OpenCode projects: roster as code, waves, exclusive ownership, checkpoints, memory, HR/QA loop.",
   "bin": {

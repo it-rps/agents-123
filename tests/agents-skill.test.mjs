@@ -102,6 +102,64 @@ test("docs and setup mention agents-123 skill name and 123 trigger; no stale ski
   }
 });
 
+test("setup removes a recognized legacy orchestrator skill dir on upgrade, leaves unrecognized dirs", (t) => {
+  const makeTarget = (legacyContent) => {
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-skill-upgrade-"));
+    t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(target, "package.json"), '{"name":"example-project","version":"1.0.0"}\n');
+    if (legacyContent !== null) {
+      const legacyFile = path.join(
+        target,
+        ".opencode",
+        "skills",
+        ["subagent", "orchestrator"].join("-"),
+        "SKILL.md",
+      );
+      fs.mkdirSync(path.dirname(legacyFile), { recursive: true });
+      fs.writeFileSync(legacyFile, legacyContent);
+    }
+    return target;
+  };
+  const legacyDirFor = (target) =>
+    path.join(target, ".opencode", "skills", ["subagent", "orchestrator"].join("-"));
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_TERMINAL_PROMPT: "0",
+  };
+
+  const target = makeTarget("---\nname: subagent-orchestrator\n---\n# old skill\n");
+  const dry = spawnSync(
+    process.execPath,
+    [SETUP, "--target", target, "--name", "Example Project", "--dry-run", "--skip-install"],
+    { encoding: "utf8", env },
+  );
+  assert.equal(dry.status, 0, `${dry.stdout}\n${dry.stderr}`);
+  assert.match(dry.stdout, /would remove legacy skill/);
+  assert.equal(fs.existsSync(legacyDirFor(target)), true, "dry-run must not remove the legacy skill");
+
+  const install = spawnSync(
+    process.execPath,
+    [SETUP, "--target", target, "--name", "Example Project", "--skip-install"],
+    { encoding: "utf8", env },
+  );
+  assert.equal(install.status, 0, `${install.stdout}\n${install.stderr}`);
+  assert.equal(fs.existsSync(legacyDirFor(target)), false, "legacy skill dir must be removed");
+  assert.equal(fs.existsSync(path.join(target, SKILL_REL)), true);
+  assert.match(install.stdout, /remove .*legacy skill/);
+
+  const custom = makeTarget("---\nname: custom-user-skill\n---\n# custom\n");
+  const kept = spawnSync(
+    process.execPath,
+    [SETUP, "--target", custom, "--name", "Example Project", "--skip-install"],
+    { encoding: "utf8", env },
+  );
+  assert.equal(kept.status, 0, `${kept.stdout}\n${kept.stderr}`);
+  assert.equal(fs.existsSync(legacyDirFor(custom)), true, "unrecognized user skill dir must be preserved");
+  assert.match(kept.stdout, /not recognized .* left untouched/);
+});
+
 test("setup help and temp-target install expose .opencode/skills/agents-123/SKILL.md only", (t) => {
   const help = spawnSync(process.execPath, [SETUP, "--help"], { encoding: "utf8" });
   assert.equal(help.status, 0, help.stderr);

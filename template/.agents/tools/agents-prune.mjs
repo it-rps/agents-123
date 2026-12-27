@@ -12,6 +12,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PROJECT_ROOT = path.resolve(HERE, "..", "..");
@@ -485,10 +486,16 @@ function isCheckpointStub(absPath) {
   return typeof text === "string" && text.includes(STUB_MARKER);
 }
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function isStubForArchive(absPath, archiveId) {
   const text = safeReadText(absPath);
   if (typeof text !== "string") return false;
-  return text.includes(STUB_MARKER) && text.includes(`archiveId=${archiveId}`);
+  if (!text.includes(STUB_MARKER)) return false;
+  const marker = new RegExp(`archiveId=${escapeRegExp(archiveId)}(?=\\s|-->)`);
+  return marker.test(text);
 }
 
 function makeCandidate(action, fields) {
@@ -1154,14 +1161,16 @@ function executePruneApply(rootAbs, status, plan, opts, nowMs) {
     if (opts.worktrees && plan.worktreeContext) {
       const metaActions = plan.actions.filter((action) => action.type === "worktree-metadata");
       const removeActions = plan.actions.filter((action) => action.type === "worktree-remove");
-      const pruneRes = runGit(["worktree", "prune"], rootAbs);
-      if (!pruneRes.ok) fail(`git worktree prune failed: ${pruneRes.stderr.trim()}`);
-      for (const action of metaActions) {
-        completedKeys.add(candidateKey(action.candidate));
-        stats.pruned += 1;
-        if (archive) {
-          archive.manifest.worktrees.push({ path: action.candidate.path, action: "pruned-metadata" });
-          writeManifestAtomic(rootAbs, archive);
+      if (metaActions.length > 0) {
+        const pruneRes = runGit(["worktree", "prune"], rootAbs);
+        if (!pruneRes.ok) fail(`git worktree prune failed: ${pruneRes.stderr.trim()}`);
+        for (const action of metaActions) {
+          completedKeys.add(candidateKey(action.candidate));
+          stats.pruned += 1;
+          if (archive) {
+            archive.manifest.worktrees.push({ path: action.candidate.path, action: "pruned-metadata" });
+            writeManifestAtomic(rootAbs, archive);
+          }
         }
       }
       for (const action of removeActions) {
@@ -1410,13 +1419,20 @@ function runRestoreMode(rootAbs, opts, nowMs) {
     const liveStatus = loadStatus(rootAbs);
     for (const item of archive.manifest.removedSessions) {
       if (!isPlainObject(item) || typeof item.id !== "string" || !isPlainObject(item.record)) fail("manifest removedSessions entry is malformed");
-      const exists = liveStatus.data.sessions[item.id] !== undefined;
-      sessionPlan.push({
-        id: item.id,
-        record: item.record,
-        action: exists ? "SKIP" : "RESTORE",
-        reason: exists ? "session already present" : "reinsert recorded session",
-      });
+      const existing = liveStatus.data.sessions[item.id];
+      let action = "RESTORE";
+      let reason = "reinsert recorded session";
+      if (existing !== undefined) {
+        if (isDeepStrictEqual(existing, item.record)) {
+          action = "SKIP";
+          reason = "session already present with identical record";
+        } else if (!opts.force) {
+          conflict(`conflicting restore session: ${item.id} (use --force to overwrite)`);
+        } else {
+          reason = "overwrite conflicting session (--force)";
+        }
+      }
+      sessionPlan.push({ id: item.id, record: item.record, action, reason });
     }
 
     const completedKeys = new Set();
@@ -1640,6 +1656,7 @@ function acquireLockAndRecheck(rootAbs, opts, nowMs, guard) {
   }
   const lockAbs = path.join(rootAbs, LOCK_REL);
   assertNoSymlinkComponents(rootAbs, lockAbs);
+  fs.mkdirSync(path.dirname(lockAbs), { recursive: true });
   const token = { pid: process.pid, host: os.hostname(), startedAt: new Date().toISOString(), argv: process.argv.slice(2) };
   try {
     fs.writeFileSync(lockAbs, `${JSON.stringify(token, null, 2)}\n`, { flag: "wx", mode: 0o644 });

@@ -47,6 +47,7 @@ const GITIGNORE_ENTRIES = [
 ];
 const TEXT_EXTENSIONS = new Set([".ts", ".mjs", ".js", ".md", ".json", ".txt", ".yml", ".yaml"]);
 const PLACEHOLDER = "{{PROJECT_NAME}}";
+const LEGACY_SKILL_REL = `.opencode/skills/${["subagent", "orchestrator"].join("-")}`;
 
 const USAGE = `Usage: npx github:it-rps/agents-kit [options]
        node .agents/subagents/setup.mjs [--target <dir>] [options]
@@ -65,6 +66,7 @@ Options:
 What it does:
   - copies the generic engine + starter project.ts/agents/tools/memory/state templates
   - copies sanitized .opencode/agents/{hr,research,fetch}.md + the \`agents-123\` skill (trigger \`123\` / \`@agents-123\` = act as orchestrator for the whole session)
+  - removes the legacy old-name orchestrator skill directory when it is the old kit skill
   - scans the target into .agents/memory/project-profile.md
   - adds missing package.json scripts (agents:plan, agents:resume, agents:context, agents:learn, agents:prune, agents:leak-check, agents:setup)
   - appends missing .gitignore entries (local logs/state/checkpoints/archive/prune lock/leak-guard config)
@@ -369,6 +371,10 @@ function main() {
     writeFileAction(file.rel, content);
   }
 
+  // 1b. Remove the legacy skill directory left by older installs after the
+  //     rename to .opencode/skills/agents-123 (only when it is the old kit skill).
+  removeLegacySkill(target, opts, summary, log);
+
   // 2. Generic engine files copied from this script's directory.
   for (const name of ENGINE_FILES) {
     const source = path.join(HERE, name);
@@ -421,6 +427,45 @@ function main() {
     console.log("  4. Edit .agents/subagents/project.ts + .agents/memory/project-profile.md for your project.");
     console.log("  5. Install OpenCode harness agents/skill if needed: .opencode/agents/**, .opencode/skills/**.");
   }
+}
+
+function removeLegacySkill(target, opts, summary, log) {
+  const legacyDir = path.join(target, ...LEGACY_SKILL_REL.split("/"));
+  let dirStat;
+  try {
+    dirStat = fs.lstatSync(legacyDir);
+  } catch (error) {
+    if (error && error.code === "ENOENT") return;
+    log(`warn    could not inspect legacy skill path (${error.message}) — left untouched: ${LEGACY_SKILL_REL}`);
+    summary.skipped.push(`${LEGACY_SKILL_REL} (legacy, uninspected)`);
+    return;
+  }
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+    log(`warn    legacy skill path is not a regular directory — left untouched: ${LEGACY_SKILL_REL}`);
+    summary.skipped.push(`${LEGACY_SKILL_REL} (legacy, not a directory)`);
+    return;
+  }
+  let content = null;
+  try {
+    content = fs.readFileSync(path.join(legacyDir, "SKILL.md"), "utf8");
+  } catch {
+    content = null;
+  }
+  const recognized =
+    typeof content === "string" && /^---\r?\n[\s\S]*?^name:\s*subagent-orchestrator\s*$/m.test(content);
+  if (!recognized) {
+    log(`warn    legacy skill directory not recognized — left untouched: ${LEGACY_SKILL_REL}`);
+    summary.skipped.push(`${LEGACY_SKILL_REL} (legacy, unrecognized)`);
+    return;
+  }
+  if (opts.dryRun) {
+    log(`[dry-run] would remove legacy skill ${LEGACY_SKILL_REL}`);
+    summary.patched.push(`${LEGACY_SKILL_REL} (remove legacy skill)`);
+    return;
+  }
+  fs.rmSync(legacyDir, { recursive: true, force: true });
+  log(`remove  ${LEGACY_SKILL_REL} (legacy skill; replaced by agents-123)`);
+  summary.patched.push(`${LEGACY_SKILL_REL} (remove legacy skill)`);
 }
 
 function patchPackageJson(target, opts, summary, log) {

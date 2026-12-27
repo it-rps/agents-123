@@ -238,6 +238,11 @@ test("terms, patterns, private paths and synthetic secrets are found and redacte
   for (const finding of data.findings) {
     assert.deepEqual(Object.keys(finding).sort(), ["excerpt", "line", "path", "rule"]);
   }
+  for (const finding of data.findings.filter((f) => f.rule === "config-term" || f.rule === "config-pattern")) {
+    assert.match(finding.excerpt, /^\[redacted:config-(term|pattern)\]$/);
+  }
+  assert.equal(jsonRes.stdout.includes("ExampleForbiddenTerm"), false, "config term must not be printed");
+  assert.equal(jsonRes.stdout.includes("internal-build-42"), false, "config pattern match must not be printed");
   const secretLike = data.findings.filter(
     (f) =>
       f.rule === "secret-token" ||
@@ -267,6 +272,37 @@ test("terms, patterns, private paths and synthetic secrets are found and redacte
     assert.equal(human.stdout.includes(secret), false, `human output leaked secret: ${secret}`);
     assert.equal(human.stderr.includes(secret), false);
   }
+  assert.equal(human.stdout.includes("ExampleForbiddenTerm"), false, "human output leaked config term");
+  assert.equal(human.stdout.includes("internal-build-42"), false, "human output leaked config pattern match");
+});
+
+test("custom secret-like config terms/patterns are fully redacted in findings", (t) => {
+  const repo = setupRepo(t);
+  const customSecret = "sk-CUSTOMSECRET12345";
+  const privateTerm = "PrivateClientName";
+  writeFile(
+    path.join(repo, ".agents", "leak-guard.json"),
+    `${JSON.stringify({ terms: [privateTerm], patterns: ["sk-[A-Za-z0-9]{8,}"] })}\n`,
+  );
+  writeFile(path.join(repo, "secret.txt"), `key ${customSecret} here and ${privateTerm} too\n`);
+  runGit(["add", "secret.txt"], repo);
+
+  for (const args of [["--staged", "--json"], ["--staged"]]) {
+    const res = runTool(repo, args);
+    assert.equal(res.code, 1, res.out);
+    assert.equal(res.stdout.includes(customSecret), false, `${args.join(" ")} leaked custom pattern secret`);
+    assert.equal(res.stdout.includes(privateTerm), false, `${args.join(" ")} leaked private term`);
+    assert.equal(res.stderr.includes(customSecret), false);
+    assert.equal(res.stderr.includes(privateTerm), false);
+  }
+  const json = JSON.parse(runTool(repo, ["--staged", "--json"]).stdout);
+  assert.deepEqual(
+    json.findings.map((f) => `${f.rule}:${f.excerpt}`),
+    [
+      "config-pattern:[redacted:config-pattern]",
+      "config-term:[redacted:config-term]",
+    ],
+  );
 });
 
 test("private home paths on macOS, Linux and Windows are flagged and redacted", (t) => {
@@ -401,6 +437,27 @@ test("config terms/patterns match case-insensitively and allow skips globs, pref
   assert.deepEqual(
     data.findings.map((f) => `${f.path}:${f.line}:${f.rule}`),
     ["src/app.md:2:config-pattern", "src/app.md:2:config-term"],
+  );
+});
+
+test("allow prefixes match only on a path boundary", (t) => {
+  const repo = setupRepo(t);
+  writeFile(
+    path.join(repo, ".agents", "leak-guard.json"),
+    `${JSON.stringify({ terms: ["ExampleForbiddenTerm"], allow: ["docs/notes", "tests/fixtures/"] })}\n`,
+  );
+  writeFile(path.join(repo, "docs", "notes", "ok.md"), "ExampleForbiddenTerm\n");
+  writeFile(path.join(repo, "docs", "notes-secret.md"), "ExampleForbiddenTerm\n");
+  writeFile(path.join(repo, "tests", "fixtures", "ok.md"), "ExampleForbiddenTerm\n");
+  runGit(["add", "docs/notes/ok.md", "docs/notes-secret.md", "tests/fixtures/ok.md"], repo);
+
+  const res = runTool(repo, ["--staged", "--json"]);
+  assert.equal(res.code, 1, res.out);
+  const data = JSON.parse(res.stdout);
+  assert.equal(data.filesScanned, 1);
+  assert.deepEqual(
+    data.findings.map((f) => `${f.path}:${f.rule}`),
+    ["docs/notes-secret.md:config-term"],
   );
 });
 
@@ -545,8 +602,8 @@ test("install-hooks writes executable marker hooks, is idempotent, refuses forei
     assert.match(body, /cd '/);
     assert.match(body, new RegExp(realRepo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
-  assert.match(fs.readFileSync(preCommit, "utf8"), /exec node \.agents\/tools\/agents-leak-check\.mjs --staged/);
-  assert.match(fs.readFileSync(prePush, "utf8"), /exec node \.agents\/tools\/agents-leak-check\.mjs --range/);
+  assert.match(fs.readFileSync(preCommit, "utf8"), /exec node .*agents-leak-check\.mjs --project '.+' --staged$/m);
+  assert.match(fs.readFileSync(prePush, "utf8"), /exec node .*agents-leak-check\.mjs --project '.+' --range$/m);
 
   const before = fs.readFileSync(preCommit, "utf8");
   const second = runTool(repo, ["--install-hooks"]);
@@ -554,8 +611,7 @@ test("install-hooks writes executable marker hooks, is idempotent, refuses forei
   assert.match(second.stdout, /installed hook:/);
   assert.equal(fs.readFileSync(preCommit, "utf8"), before);
 
-  // Installed hooks actually run the tool from the repo root.
-  writeFile(path.join(repo, ".agents", "tools", "agents-leak-check.mjs"), fs.readFileSync(TOOL, "utf8"));
+  // Installed hooks actually run the tool from the repo root even when the tool lives outside it.
   writeFile(path.join(repo, "src", "clean.js"), "const ok = true;\n");
   runGit(["add", "src/clean.js"], repo);
   const cleanHook = spawnSync(preCommit, [], { cwd: repo, encoding: "utf8", env: GIT_ENV });
@@ -578,6 +634,30 @@ test("install-hooks writes executable marker hooks, is idempotent, refuses forei
   assert.match(refused.stderr, /refusing to overwrite foreign hook/);
   assert.equal(fs.readFileSync(foreign, "utf8"), "#!/bin/sh\necho custom hook\n");
   assert.equal(fs.existsSync(path.join(repo2, ".git", "hooks", "pre-commit")), false);
+});
+
+test("install-hooks uses the repo-relative tool path when installed under .agents/tools", (t) => {
+  const repo = setupRepo(t);
+  const realRepo = fs.realpathSync(repo);
+  const installedTool = path.join(repo, ".agents", "tools", "agents-leak-check.mjs");
+  writeFile(installedTool, fs.readFileSync(TOOL, "utf8"));
+
+  const res = runInstalled(installedTool, ["--project", repo, "--install-hooks"], { cwd: repo });
+  assert.equal(res.code, 0, res.out);
+  const preCommit = fs.readFileSync(path.join(realRepo, ".git", "hooks", "pre-commit"), "utf8");
+  const prePush = fs.readFileSync(path.join(realRepo, ".git", "hooks", "pre-push"), "utf8");
+  assert.match(preCommit, /^exec node \.agents\/tools\/agents-leak-check\.mjs --project '.+' --staged$/m);
+  assert.match(prePush, /^exec node \.agents\/tools\/agents-leak-check\.mjs --project '.+' --range$/m);
+
+  writeFile(path.join(repo, "src", "clean.js"), "const ok = true;\n");
+  runGit(["add", "src/clean.js"], repo);
+  const hook = spawnSync(path.join(realRepo, ".git", "hooks", "pre-commit"), [], {
+    cwd: repo,
+    encoding: "utf8",
+    env: GIT_ENV,
+  });
+  assert.equal(hook.status, 0, `${hook.stdout}\n${hook.stderr}`);
+  assert.match(hook.stdout, /mode=staged files=1 findings=0/);
 });
 
 test("setup installs the leak-check tool/example and patches scripts + gitignore", (t) => {

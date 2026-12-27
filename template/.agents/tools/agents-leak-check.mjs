@@ -55,8 +55,9 @@ Built-in rules (always on):
                         .agents/state/status.json, .agents/state/checkpoints/**
                         (except README.md/_template.md), .agents/memory/*.md
                         (except README.md/_template.md)
-  Allow entries can override any path finding; secrets/paths are redacted in
-  every report. Findings are sorted deterministically by path, line, rule.
+  Allow entries can override any path finding; built-in secret/path findings and
+  config term/pattern matches are fully redacted in every report. Findings are
+  sorted deterministically by path, line, rule.
 
 Before pushing to a public repo or opening a PR run:
   node .agents/tools/agents-leak-check.mjs --range
@@ -208,7 +209,8 @@ function compileAllow(patterns) {
       const re = globToRegExp(normalized);
       return (relPath) => re.test(relPath);
     }
-    return (relPath) => relPath === normalized || relPath.startsWith(normalized);
+    const prefix = normalized.endsWith("/") ? normalized : `${normalized}/`;
+    return (relPath) => relPath === normalized || relPath.startsWith(prefix);
   });
   return (relPath) => matchers.some((matcher) => matcher(relPath));
 }
@@ -314,23 +316,6 @@ const TOKEN_MATCHERS = [
   new RegExp("\\beyJ[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]*eyJ[A-Za-z0-9_-]{4,}(?:\\.[A-Za-z0-9_-]+)?\\b"),
   new RegExp("\\bAuthorization\\s*:\\s*Bearer\\s+[A-Za-z0-9._~+/=-]{12,}", "i"),
 ];
-const REDACT_MATCHERS = [PRIVATE_KEY_RE, ...TOKEN_MATCHERS, ...HOME_MATCHERS];
-
-function maskSecretText(text) {
-  let out = text;
-  for (const matcher of REDACT_MATCHERS) {
-    const flags = matcher.flags.includes("g") ? matcher.flags : `${matcher.flags}g`;
-    out = out.replace(new RegExp(matcher.source, flags), "[REDACTED]");
-  }
-  return out;
-}
-
-function sanitizeExcerpt(line) {
-  const masked = maskSecretText(line).replace(/\s+/g, " ").trim();
-  if (masked.length <= 80) return masked;
-  return `${masked.slice(0, 79)}…`;
-}
-
 function forbiddenReason(relPath, extraForbidden) {
   const p = normalizeRel(relPath);
   const base = path.posix.basename(p);
@@ -546,13 +531,13 @@ function scanLeak(opts, projectRoot) {
     const lowered = line.toLowerCase();
     for (const term of config.terms) {
       if (lowered.includes(term.toLowerCase())) {
-        lineFindings.push({ rule: "config-term", excerpt: sanitizeExcerpt(line) });
+        lineFindings.push({ rule: "config-term", excerpt: "[redacted:config-term]" });
         break;
       }
     }
     for (const pattern of config.compiledPatterns) {
       if (pattern.test(line)) {
-        lineFindings.push({ rule: "config-pattern", excerpt: sanitizeExcerpt(line) });
+        lineFindings.push({ rule: "config-pattern", excerpt: "[redacted:config-pattern]" });
         break;
       }
     }
@@ -631,6 +616,10 @@ function installHooks(projectRoot) {
   const repoRoot = resolveGitRoot(projectRoot);
   const hooksRel = gitOrThrow(["rev-parse", "--git-path", "hooks"], repoRoot, "resolve git hooks directory").trim();
   const hooksDir = path.isAbsolute(hooksRel) ? hooksRel : path.resolve(repoRoot, hooksRel);
+  const toolAbs = fileURLToPath(import.meta.url);
+  const toolRel = path.relative(repoRoot, toolAbs).split(path.sep).join("/");
+  const toolRef = toolRel && !toolRel.startsWith("..") && !path.isAbsolute(toolRel) ? toolRel : toolAbs;
+  const toolArg = /^[A-Za-z0-9._/-]+$/.test(toolRef) ? toolRef : shellSingleQuote(toolRef);
   const hooks = [
     { name: "pre-commit", mode: "--staged" },
     { name: "pre-push", mode: "--range" },
@@ -662,7 +651,7 @@ function installHooks(projectRoot) {
       "#!/bin/sh",
       `${HOOK_MARKER} — installed by agents-leak-check --install-hooks`,
       `cd ${shellSingleQuote(repoRoot)} || exit 1`,
-      `exec node .agents/tools/agents-leak-check.mjs ${hook.mode}`,
+      `exec node ${toolArg} --project ${shellSingleQuote(repoRoot)} ${hook.mode}`,
       "",
     ].join("\n");
     planned.push({ hookPath, body });

@@ -121,9 +121,9 @@ node .agents/tools/agents-prune.mjs --purge-archive --apply --force --older-than
   with an atomic rewrite preserving every other field and session.
 - **Reports (opt-in):** old `.agents/reports/**` files (excluding `README.md` and `logs/**`) are
   archived and replaced by `<file>.archived` pointer stubs (hash/archive path).
-- **Worktrees (opt-in):** `git worktree prune` clears missing/prunable metadata; old linked worktrees
-  are removed with `git worktree remove` (no `--force`) only when clean, merged into the base ref and
-  not main/current/locked. Branch refs are never deleted.
+- **Worktrees (opt-in):** `git worktree prune` runs only when stale metadata candidates were planned;
+  old linked worktrees are removed with `git worktree remove` (no `--force`) only when clean, merged
+  into the base ref and not main/current/locked. Branch refs are never deleted.
 - **Safety:** dry-run is default (no lock/writes, exit 0 even when apply would refuse, printing
   `would refuse (exit 2): ...`). Apply takes `.agents/state/.prune.lock` (stale after 15 min/dead
   same-host pid; break only with `--force`), re-checks the guard, verifies hashes and aborts if a
@@ -133,9 +133,10 @@ node .agents/tools/agents-prune.mjs --purge-archive --apply --force --older-than
   `AGENTS.md`, docs, source/tests/config, `package.json`, `.env*`, `reports/logs/**`, git
   history/branches, main/current worktree; symlinks are skipped.
 - **Restore:** `--restore <archive-id> --apply` verifies manifest hashes, replaces matching archive
-  stubs, reinserts removed sessions only when absent, and refuses newer/conflicting targets unless
-  `--force`. Exit codes: `0` success/dry-run/clean/help; `1` usage/config/partial failure (manifest
-  path printed); `2` safety refusal. Default archives are kept forever; `--purge-archive` requires
+  stubs, reinserts removed sessions (skips identical records; refuses conflicting sessions/targets
+  unless `--force`), and never overwrites newer files without `--force`. Exit codes: `0`
+  success/dry-run/clean/help; `1` usage/config/partial failure (manifest path printed); `2` safety
+  refusal. Default archives are kept forever; `--purge-archive` requires
   `--apply --force --older-than <dur>`.
 
 ## Effort allocation
@@ -157,7 +158,7 @@ Run before public commits/pushes/PRs (or add local opt-in hooks with `--install-
 
 Config `{ terms?: string[], patterns?: string[], allow?: string[] }`: `terms` case-insensitive literals, `patterns` case-insensitive RegExp (invalid regex/malformed JSON or schema exits 2), `allow` globs/prefixes skip changed paths and override forbidden-file matches; the config path itself is forbidden in diffs. Built-in rules: `private-path` (home paths), `secret-private-key` (PEM private-key headers), `secret-token` (GitHub/AWS/Slack tokens, JWTs, Bearer headers), and `forbidden-file` (`.env`/`.env.*` except `.env.example`/`.env.sample`/`.env.template`, `*.pem`/`*.key`/`*.p12`/`*.pfx`, `.agents/leak-guard.json`, `.agents/state/archive/**`, `.agents/state/.prune.lock`, `.agents/state/status.json`, checkpoints and memory files except `README.md`/`_template.md`).
 
-Secret/path matches are redacted in every report; excerpts are sanitized/truncated to 80 chars. Exit codes: `0` clean, `1` findings, `2` usage/config/git error. `--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `pre-push` (`--range`); idempotent with the `# agents-kit leak-check` marker and refuses (exit 2) to overwrite foreign hooks. Hooks are opt-in and never installed by setup.
+Built-in secret/path findings and `config-term`/`config-pattern` matches are fully redacted in every report (`[redacted:<rule>]`). Exit codes: `0` clean, `1` findings, `2` usage/config/git error. `--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `pre-push` (`--range`) that invoke the tool by its path relative to the repo root (or an absolute path when outside it) with an explicit `--project`; idempotent with the `# agents-kit leak-check` marker and refuses (exit 2) to overwrite foreign hooks. Hooks are opt-in and never installed by setup.
 
 ## Token & context optimization
 

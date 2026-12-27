@@ -876,6 +876,86 @@ test("worktrees: prunes metadata and removes old clean merged worktrees, preserv
 });
 
 // ---------------------------------------------------------------------------
+// Regressions: missing state dir, stub id boundary, session restore conflicts
+// ---------------------------------------------------------------------------
+
+test("apply creates a missing .agents/state directory instead of crashing", (t) => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-prune-nostate-"));
+  t.after(() => fs.rmSync(project, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(project, ".agents"));
+
+  const dry = runTool(project);
+  assert.equal(dry.code, 0, dry.out);
+  assert.match(dry.stdout, /^guard: OK$/m);
+
+  const apply = runTool(project, ["--apply"]);
+  assert.equal(apply.code, 0, apply.out);
+  assert.doesNotMatch(apply.stderr, /unexpected error/);
+  assert.equal(fs.existsSync(path.join(project, ".agents/state/.prune.lock")), false);
+  const summary = parseSummary(apply.stdout);
+  assert.equal(summary.archived, 0);
+  assert.equal(summary.removedSessions, 0);
+});
+
+test("restore refuses a stub whose archiveId only has the requested id as a prefix", (t) => {
+  const project = makeProject(t);
+  const original = "# original checkpoint\n";
+  writeStatus(project, statusFixture({
+    agents: { "agent-a": "completed" },
+    sessions: { "agent-a": { sessionID: "ses_a", state: "completed", updatedAt: OLD.toISOString() } },
+  }));
+  writeFile(path.join(project, ".agents/state/checkpoints/agent-a.md"), original);
+  const apply = runTool(project, ["--apply"]);
+  assert.equal(apply.code, 0, apply.out);
+  const archiveId = parseSummary(apply.stdout).archiveId;
+  const target = path.join(project, ".agents/state/checkpoints/agent-a.md");
+  const stub = fs.readFileSync(target, "utf8");
+  assert.match(stub, new RegExp(`archiveId=${archiveId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `));
+  fs.writeFileSync(target, stub.replace(`archiveId=${archiveId} `, `archiveId=${archiveId}-2 `));
+
+  const refused = runTool(project, ["--restore", archiveId, "--apply"]);
+  assert.equal(refused.code, 2, refused.out);
+  assert.match(refused.stderr, /conflicting restore target/);
+  assert.match(fs.readFileSync(target, "utf8"), new RegExp(`archiveId=${archiveId}-2 `));
+
+  const forced = runTool(project, ["--restore", archiveId, "--apply", "--force"]);
+  assert.equal(forced.code, 0, forced.out);
+  assert.equal(fs.readFileSync(target, "utf8"), original);
+});
+
+test("restore skips identical sessions, refuses conflicting sessions unless --force", (t) => {
+  const project = makeProject(t);
+  const originalRecord = { sessionID: "ses_old", state: "completed", updatedAt: OLD.toISOString() };
+  writeStatus(project, statusFixture({
+    agents: { "agent-a": "completed" },
+    sessions: { "agent-a": originalRecord },
+  }));
+  const apply = runTool(project, ["--apply"]);
+  assert.equal(apply.code, 0, apply.out);
+  const archiveId = parseSummary(apply.stdout).archiveId;
+
+  const statusPath = path.join(project, ".agents/state/status.json");
+  const status = JSON.parse(fs.readFileSync(statusPath, "utf8"));
+  status.sessions["agent-a"] = { sessionID: "ses_new", state: "completed", updatedAt: new Date().toISOString() };
+  fs.writeFileSync(statusPath, `${JSON.stringify(status, null, 2)}\n`);
+  const before = fs.readFileSync(statusPath, "utf8");
+
+  const refused = runTool(project, ["--restore", archiveId, "--apply"]);
+  assert.equal(refused.code, 2, refused.out);
+  assert.match(refused.stderr, /conflicting restore session: agent-a/);
+  assert.equal(fs.readFileSync(statusPath, "utf8"), before);
+
+  const forced = runTool(project, ["--restore", archiveId, "--apply", "--force"]);
+  assert.equal(forced.code, 0, forced.out);
+  const restored = JSON.parse(fs.readFileSync(statusPath, "utf8"));
+  assert.deepEqual(restored.sessions["agent-a"], originalRecord);
+
+  const again = runTool(project, ["--restore", archiveId, "--apply"]);
+  assert.equal(again.code, 0, again.out);
+  assert.match(again.stdout, /^candidate: SKIP kind=session /m);
+});
+
+// ---------------------------------------------------------------------------
 // Installer integration
 // ---------------------------------------------------------------------------
 

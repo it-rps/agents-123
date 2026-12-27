@@ -1,7 +1,7 @@
 # agents-kit — portable subagent orchestration framework
 
 A standalone, zero-dependency installer + template for the `.agents/` subagent
-orchestration framework used by RubPhone Trade. Drop it into **any** project
+orchestration framework used by production projects. Drop it into **any** project
 (Node/TypeScript, Python, Go, docs-only…) to get:
 
 - **Roster as code** — `.agents/subagents/project.ts` (`defineProject`) + one `defineSubagent` file per agent, validated by `npm run agents:plan` (duplicate ids, bad deps, ownership overlap, wave mismatch).
@@ -158,6 +158,11 @@ node .agents/tools/agents-prune.mjs --restore <archive-id> --apply    # restore 
 node .agents/tools/agents-prune.mjs --purge-archive --apply --force --older-than 90d
 ```
 
+When running the template copy from the `agents-kit` repo itself (before installing), pass
+`--project .` so the repo root is used instead of the tool's `template/` parent, e.g.
+`node template/.agents/tools/agents-prune.mjs --project .` (same for `agents-leak-check.mjs` and
+`context-usage.mjs`).
+
 Key flags: `--dry-run` (default), `--apply`, `--state-only` (conflicts with `--worktrees`/`--reports`),
 `--worktrees`, `--reports`, `--older-than <dur>` (default `30d`; `s,m,h,d,w`), `--max-checkpoint-size <size>`
 (default `1MB`), `--project <dir>`, `--base <ref>` (default `origin/HEAD` → `origin/main` → `main`),
@@ -176,9 +181,9 @@ What it archives/prunes:
   `status.json` is backed up in the archive manifest.
 - **Reports (opt-in `--reports`):** old files under `.agents/reports/**` (excluding `README.md` and
   `logs/**`) are archived and replaced by a `<file>.archived` pointer stub.
-- **Worktrees (opt-in `--worktrees`):** runs `git worktree prune` for missing/prunable metadata and
-  removes old, clean, merged linked worktrees with `git worktree remove` (no `--force`); locked, dirty,
-  unmerged, recent or main/current worktrees are kept and branch refs are never deleted.
+- **Worktrees (opt-in `--worktrees`):** runs `git worktree prune` only when stale metadata candidates
+  were planned, and removes old, clean, merged linked worktrees with `git worktree remove` (no `--force`);
+  locked, dirty, unmerged, recent or main/current worktrees are kept and branch refs are never deleted.
 
 Safety: a lock file `.agents/state/.prune.lock` is created exclusively on `--apply` and removed in
 `finally` (stale after 15 min or dead same-host pid; break only with `--force`). Apply refuses with
@@ -191,7 +196,8 @@ README/template files, `.agents/reports/logs/**` and git history/branches are ne
 are skipped. Archives are kept forever unless explicitly purged with `--purge-archive --apply --force
 --older-than <dur>`. Exit codes: `0` success/dry-run/clean/help; `1` usage/config error or partial
 failure (manifest path printed); `2` safety refusal. A second dry-run after pruning reports zero
-candidates.
+candidates. During `--restore`, sessions already present with an identical record are skipped;
+conflicting sessions are refused unless `--force` is passed.
 
 ## Memory / self-learning
 
@@ -229,9 +235,9 @@ Built-in rules (always on, findings sorted deterministically by path/line/rule):
 - `secret-token` — GitHub tokens (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), AWS `AKIA…` keys, Slack `xox[baprs]-…`, generic JWTs (`eyJ….eyJ…`), `Authorization: Bearer <token>`.
 - `forbidden-file` — `.env` / `.env.*` EXCEPT `.env.example`, `.env.sample`, `.env.template`; `*.pem`, `*.key`, `*.p12`, `*.pfx`; `.agents/leak-guard.json`; `.agents/state/archive/**`; `.agents/state/.prune.lock`; `.agents/state/status.json`; `.agents/state/checkpoints/**` EXCEPT `README.md`/`_template.md`; `.agents/memory/*.md` EXCEPT `README.md`/`_template.md`.
 
-Secret/path values are always redacted in reports; excerpts of term/pattern matches are sanitized and truncated to 80 chars, so matched secrets are never printed. Exit codes: `0` clean; `1` findings; `2` usage/config/git error.
+Built-in secret/path findings are always redacted in reports, and `config-term`/`config-pattern` findings use fully redacted excerpts (`[redacted:config-term]` / `[redacted:config-pattern]`) so matched values are never printed. Exit codes: `0` clean; `1` findings; `2` usage/config/git error.
 
-`--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `.git/hooks/pre-push` (`--range`) that `cd` to the repo root; idempotent when the `# agents-kit leak-check` marker is present, refuses (exit 2) to overwrite foreign hooks. Hooks are optional and never installed by `agents:setup`.
+`--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `.git/hooks/pre-push` (`--range`) that `cd` to the repo root and invoke the tool by its path relative to that repo (or an absolute path when the tool lives outside it) with an explicit `--project <repo-root>`; idempotent when the `# agents-kit leak-check` marker is present, refuses (exit 2) to overwrite foreign hooks. Hooks are optional and never installed by `agents:setup`. When running from the kit layout, pass `--project .` to scan the repo root rather than `template/`.
 
 ## Effort allocation
 
@@ -262,14 +268,13 @@ The orchestrator is the most capable/broadest agent: it keeps planning, decision
 - Harness agents: `.opencode/agents/hr.md` (agent recruiter, least-privilege specialist creation), `research.md` (read-only web research), `fetch.md` (read-only explicit URL fetching). `research`/`fetch` are harness-only, not roster entries.
 - Verify discovery from the target repo root: `opencode api get /api/agent -H "x-opencode-directory: $(pwd)"`.
 
-## How it relates to rubphone-trade
+## How it relates to an existing project
 
-This kit is extracted from the orchestration framework in the
-`rubphone-trade` repo (`.agents/subagents/**`, `.agents/tools/**`,
-`.agents/memory/**`, `.opencode/agents/**`, `.opencode/skills/**`). The repo
-keeps the same engine with its own `project.ts` (10 agents, waves 0–5) and
-`.agents/templates/starter/**` as the template source; `setup.mjs` detects its
-layout automatically (`../templates/starter` in-repo, `../template` in the
-kit). Project-specific content from rubphone-trade (roster, stack details,
-demo accounts, domain rules) is not part of the generic starter — only the
-engine, sanitized harness agents, and generic guides.
+This kit is extracted from the orchestration framework in an existing production
+repo (`.agents/subagents/**`, `.agents/tools/**`, `.agents/memory/**`,
+`.opencode/agents/**`, `.opencode/skills/**`). That repo keeps the same engine
+with its own `project.ts` and `.agents/templates/starter/**` as the template
+source; `setup.mjs` detects its layout automatically (`../templates/starter`
+in-repo, `../template` in the kit). Project-specific content (roster, stack
+details, demo accounts, domain rules) is not part of the generic starter — only
+the engine, sanitized harness agents, and generic guides.
