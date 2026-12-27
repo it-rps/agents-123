@@ -5,6 +5,7 @@ import { project } from "./project";
 import {
   CHECKPOINT_DIR,
   EFFORT_LEVELS,
+  HELPER_POLICY,
   MEMORY_DIR,
   PROJECT_PROFILE_FILE,
   checkpointFileFor,
@@ -434,9 +435,8 @@ function renderAgentBrief(
   lines.push(
     `  e. Before acting (especially after compaction/restart): re-read ${project.stateFile} and your checkpoint ${checkpoint}; disk state is authoritative, not memory.`,
   );
-  lines.push(
-    '  f. Lead writer: you may delegate bounded sub-tasks to helper subagents (agent: "general") via subagent — remain accountable for integration + verification; helpers must not spawn further subagents and must never edit the same file concurrently.',
-  );
+  lines.push("  f. Helper policy (applies to EVERY subagent):");
+  for (const policyLine of HELPER_POLICY) lines.push(`     - ${policyLine}`);
   lines.push(
     `  g. Write full evidence (exact commands + results) and next steps to your checkpoint; return a terse final reply (files, gates, deviations, blockers ≤ ~15 lines). At task completion, record durable timeless lessons with \`npm run agents:learn -- ${agent.id} "<lesson>"\` (append-only, no secrets).`,
   );

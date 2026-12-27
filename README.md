@@ -5,6 +5,7 @@ Drop it into any repo to get:
 
 - **Roster as code** — `.agents/subagents/project.ts` + one `defineSubagent` file per agent, validated by `npm run agents:plan`.
 - **Waves + ownership** — exclusive write paths, dependencies, and exit gates between waves.
+- **Helpers** — any subagent may spawn bounded helper subagents with narrow briefs and non-overlapping edit scope.
 - **Checkpoints + resume** — durable progress in `.agents/state/`, cold-start briefs via `npm run agents:resume [-- <id>]`.
 - **Self-learning memory** — shared profile + append-only per-agent lessons via `npm run agents:learn -- <id> "<lesson>"`.
 - **Project pruning** — `npm run agents:prune` (dry-run default; `--apply` archives old completed state).
@@ -64,6 +65,7 @@ npm run agents:setup -- --target ../other --name "Other"
 
 - **Effort allocation:** set optional `effort: "low" | "medium" | "high"` per agent. **low** = read-only exploration, mechanical edits, formatting; **medium** = bounded implementation/tests/docs against the frozen contract; **high** = ambiguous/cross-cutting design, security/correctness-critical work, tricky debugging or integration review. The orchestrator may adjust effort per task and records it in each dispatch brief (`agents:plan` / `agents:resume` show the suggested default).
 - **Model metadata:** standard policy is that every subagent shares the same model as the orchestrator — leave optional `model` unset so it inherits the orchestrator model (`Model: unset — inherits orchestrator model`); vary only `effort` because effort is the differentiation lever. `model` is advisory documentation only: the engine never dispatches a model, the harness must pass the actual model. Set `model` only for an explicit, deliberate override and record it in the dispatch brief.
+- **Helpers:** any subagent (roster specialist or lead writer) may spawn bounded helper subagents (`agent: "general"`) when it keeps its context lean; helpers never spawn further subagents, never edit the same file concurrently, and extend the parent's exclusive ownership. Resume briefs inject this policy via `HELPER_POLICY`.
 - **Context & tokens:** check `npm run agents:context` at task start, wave boundaries, and before big reads/gates. Warn at **>= 40% of `window.limit` for every model size** (1M → 400k, 512k → 204.8k, 256k → 102.4k), never a fixed token count; the `<= 20k` headroom check is only a late safety net. On warning: update the checkpoint, split or hand off work. Keep briefs narrow, cap shell output, prefer targeted reads, and keep checkpoints as external memory.
 - Resume briefs embed lean memory excerpts by default (20 lines / 2000 chars); add `--full` for 40 lines / 4000 chars.
 - Offline audit: `npm run agents:context -- --assets` (warns for contract > 40KB, checkpoint > 20KB, memory > 8KB, report > 50KB, status > 32KB).

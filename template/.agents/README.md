@@ -82,6 +82,7 @@ npm run agents:leak-check -- --range     # branch vs base before public push/PR
 
 - Each path has at most one writer (`owns`); everything else is read-only. Use `mustNotTouch` to call out shared core files explicitly.
 - Hard dependencies (`dependsOn`) must point to earlier waves; same-wave interface dependencies use `contractDependsOn` against the frozen contract.
+- **Helpers (any subagent):** any subagent — roster specialist or lead writer — may spawn bounded helper subagents (`agent: "general"`) via `subagent` when it keeps its own context lean; helpers must NOT spawn further subagents. Each helper brief states narrow scope (read vs edit paths), exact deliverable, report format, do-not-touch paths, and "no subagents". Helper edit paths extend the parent's exclusive ownership with no overlap against other owners; never two helpers editing the same file concurrently; the parent integrates, verifies, and records helper sessionIDs/notes in its checkpoint/report. Skip helpers for one-line edits. Resume briefs inject this policy (`HELPER_POLICY` in `.agents/subagents/types.ts`) into every agent's brief.
 - On-demand roles (e.g. `hr`) sit in their own later wave and are dispatched whenever needed — they are not gated by delivery waves.
 - `hr` agent: audits existing agents (roster, `.opencode/agents/`, built-ins), recommends an existing fit or creates the leanest least-privilege specialist (harness `.opencode/agents/<id>.md` or roster `.agents/subagents/<id>.ts` with non-overlapping `owns`), validates discovery/roster, returns a terse dispatch brief. `research`/`fetch` are read-only harness helpers outside the roster.
 - `qa-verifier` agent: owns `tests/**`, `e2e/**`, `.agents/reports/**`; runs gates, publishes `.agents/reports/qa-report.md`, reports defects back to the orchestrator.
@@ -98,6 +99,7 @@ npm run agents:leak-check -- --range     # branch vs base before public push/PR
 - `.agents/state/status.json` — `{ updatedAt, agents: { <id>: pending|running|completed|blocked }, sessions: { <id>: { sessionID, state, checkpoint, updatedAt, note } } }`. Missing file is tolerated (defaults to pending).
 - `.agents/state/checkpoints/<agent-id>.md` — per-agent source of truth (template + protocol in `.agents/state/checkpoints/README.md`).
 - `.agents/state/checkpoints/orchestrator.md` — narrative memory: Objective, Current state, Sessions, Gates & evidence, Decisions, Next moves, Blockers, Updated.
+- **Compact context:** delegate broad audits / big-file reads to `explore`/helpers; full evidence goes to the checkpoint, replies stay terse (≤ ~15 lines); checkpoint before long gates and at context thresholds (≥ 40% of `window.limit` for every model size or ≤ 20k headroom).
 
 ## Project pruning
 

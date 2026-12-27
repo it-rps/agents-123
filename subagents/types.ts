@@ -47,6 +47,18 @@ export function memoryFileFor(id: string): string {
 /** Shared cross-agent project profile inside the memory directory. */
 export const PROJECT_PROFILE_FILE = `${MEMORY_DIR}/project-profile.md`;
 
+/**
+ * Helper-spawning + compact-context policy. Every resume brief includes these
+ * lines (see `orchestrator.ts` renderAgentBrief) so any subagent — roster
+ * specialist or lead writer — can delegate bounded work while keeping its own
+ * context lean. Keep this repo-agnostic and concise.
+ */
+export const HELPER_POLICY = [
+  'Any subagent (roster specialist or lead writer) MAY spawn helper subagents (agent: "general") via the subagent tool for bounded read/edit/audit subtasks when it keeps the parent context lean; helpers MUST NOT spawn further subagents.',
+  'Every helper brief states: narrow scope (read vs edit paths), exact deliverable, report format, do-not-touch paths, and "no subagents". Helper edit paths extend the parent\'s exclusive ownership with no overlap against other owners; never let two helpers edit the same file concurrently; the parent integrates, verifies, and records helper sessionIDs/notes in its checkpoint/report. Skip helpers for one-line edits.',
+  'Compactness: delegate broad audits and big-file reads to explore/helpers; full evidence goes to the checkpoint, the final reply stays terse (<= ~15 lines); checkpoint before long gates and at context thresholds (>= 40% of window.limit for every model size or <= 20k headroom; never a fixed token count).',
+] as const;
+
 export function isAgentSessionState(value: unknown): value is AgentSessionState {
   return (
     value === "active" ||

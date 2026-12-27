@@ -28,6 +28,7 @@ export type {
 } from "./types";
 
 export {
+  HELPER_POLICY,
   MEMORY_DIR,
   PROJECT_PROFILE_FILE,
   memoryFileFor,
