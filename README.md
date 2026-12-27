@@ -1,4 +1,4 @@
-# agents-kit — portable subagent orchestration framework
+# agents-123 — portable subagent orchestration framework
 
 A standalone, zero-dependency installer + template for the `.agents/` subagent
 orchestration framework used by production projects. Drop it into **any** project
@@ -26,10 +26,10 @@ Run this **inside the target project** (its current directory becomes the target
 
 ```bash
 # npm <= 11
-npx github:it-rps/agents-kit
+npx github:it-rps/agents-123
 
 # npm >= 12 blocks git dependencies by default — allow this one explicitly:
-npx --allow-git=all github:it-rps/agents-kit
+npx --allow-git=all github:it-rps/agents-123
 ```
 
 It copies the framework into `.agents/` + `.opencode/`, patches `package.json`
@@ -42,7 +42,7 @@ with a warning.
 To target a different directory (or name the project):
 
 ```bash
-npx --allow-git=all github:it-rps/agents-kit --target ../my-app --name "My App"
+npx --allow-git=all github:it-rps/agents-123 --target ../my-app --name "My App"
 ```
 
 From a local clone of this kit:
@@ -65,7 +65,7 @@ Flags:
 If you prefer a global command, link the bin (`npm link` in this folder) and run:
 
 ```bash
-agents-kit-setup --target ../my-app
+agents-123-setup --target ../my-app
 ```
 
 ### What setup writes
@@ -158,7 +158,7 @@ node .agents/tools/agents-prune.mjs --restore <archive-id> --apply    # restore 
 node .agents/tools/agents-prune.mjs --purge-archive --apply --force --older-than 90d
 ```
 
-When running the template copy from the `agents-kit` repo itself (before installing), pass
+When running the template copy from the `agents-123` repo itself (before installing), pass
 `--project .` so the repo root is used instead of the tool's `template/` parent, e.g.
 `node template/.agents/tools/agents-prune.mjs --project .` (same for `agents-leak-check.mjs` and
 `context-usage.mjs`).
@@ -237,7 +237,7 @@ Built-in rules (always on, findings sorted deterministically by path/line/rule):
 
 Built-in secret/path findings are always redacted in reports, and `config-term`/`config-pattern` findings use fully redacted excerpts (`[redacted:config-term]` / `[redacted:config-pattern]`) so matched values are never printed. Exit codes: `0` clean; `1` findings; `2` usage/config/git error.
 
-`--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `.git/hooks/pre-push` (`--range`) that `cd` to the repo root and invoke the tool by its path relative to that repo (or an absolute path when the tool lives outside it) with an explicit `--project <repo-root>`; idempotent when the `# agents-kit leak-check` marker is present, refuses (exit 2) to overwrite foreign hooks. Hooks are optional and never installed by `agents:setup`. When running from the kit layout, pass `--project .` to scan the repo root rather than `template/`.
+`--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `.git/hooks/pre-push` (`--range`) that `cd` to the repo root and invoke the tool by its path relative to that repo (or an absolute path when the tool lives outside it) with an explicit `--project <repo-root>`; idempotent when the `# agents-123 leak-check` marker is present, refuses (exit 2) to overwrite foreign hooks. Hooks are optional and never installed by `agents:setup`. When running from the kit layout, pass `--project .` to scan the repo root rather than `template/`.
 
 ## Effort allocation
 

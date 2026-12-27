@@ -107,7 +107,7 @@ test("effort allocation guidance is documented in kit docs, template docs and sk
 });
 
 test("setup install copies effort metadata, types and guidance into a temp target", (t) => {
-  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-effort-setup-"));
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-effort-setup-"));
   t.after(() => fs.rmSync(target, { recursive: true, force: true }));
   fs.writeFileSync(
     path.join(target, "package.json"),

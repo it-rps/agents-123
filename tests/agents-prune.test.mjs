@@ -23,7 +23,7 @@ function sha256(content) {
 }
 
 function makeProject(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-prune-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-prune-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, ".agents", "state", "checkpoints"), { recursive: true });
   return dir;
@@ -186,7 +186,7 @@ test("help, argument errors, dry-run contract and JSON output", (t) => {
 });
 
 test("missing .agents directory is a usage error and non-dir target rejected", (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-empty-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-empty-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const result = runTool(dir);
   assert.equal(result.code, 1);
@@ -880,7 +880,7 @@ test("worktrees: prunes metadata and removes old clean merged worktrees, preserv
 // ---------------------------------------------------------------------------
 
 test("apply creates a missing .agents/state directory instead of crashing", (t) => {
-  const project = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-prune-nostate-"));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-prune-nostate-"));
   t.after(() => fs.rmSync(project, { recursive: true, force: true }));
   fs.mkdirSync(path.join(project, ".agents"));
 
@@ -960,7 +960,7 @@ test("restore skips identical sessions, refuses conflicting sessions unless --fo
 // ---------------------------------------------------------------------------
 
 test("setup --dry-run and install copy prune tool, patch script, and extend .gitignore", (t) => {
-  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-setup-"));
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-setup-"));
   t.after(() => fs.rmSync(target, { recursive: true, force: true }));
   const existingScripts = { lint: "echo lint" };
   fs.writeFileSync(path.join(target, "package.json"), JSON.stringify({ name: "example-project", version: "1.0.0", scripts: existingScripts }, null, 2));
@@ -1015,7 +1015,7 @@ test("setup --dry-run and install copy prune tool, patch script, and extend .git
   assert.equal(fs.existsSync(path.join(target, ".agents/state/archive")), false);
 
   // Standalone non-Node target (no package.json) still receives the tool and works.
-  const standalone = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-standalone-"));
+  const standalone = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-standalone-"));
   t.after(() => fs.rmSync(standalone, { recursive: true, force: true }));
   const standaloneInstall = spawnSync(process.execPath, [SETUP, "--target", standalone, "--name", "Docs Only", "--skip-install"], {
     encoding: "utf8",

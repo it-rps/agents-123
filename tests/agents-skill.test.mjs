@@ -34,7 +34,7 @@ test("agents-123 skill exists at the renamed path with trigger frontmatter and o
   assert.match(description[1], /legacy `@subagent-orchestrator` alias/);
   assert.match(description[1], /ENTIRE session/i);
   assert.match(description[1], /install|set up/i);
-  assert.match(description[1], /run the portable roster-as-code agents-kit/i);
+  assert.match(description[1], /run the portable roster-as-code agents-123/i);
 });
 
 test("agents-123 skill has the top whole-session trigger section with orchestrator rules", () => {
@@ -104,7 +104,7 @@ test("docs and setup mention agents-123 skill name and 123 trigger; no stale ski
 
 test("setup removes a recognized legacy orchestrator skill dir on upgrade, leaves unrecognized dirs", (t) => {
   const makeTarget = (legacyContent) => {
-    const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-skill-upgrade-"));
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-skill-upgrade-"));
     t.after(() => fs.rmSync(target, { recursive: true, force: true }));
     fs.writeFileSync(path.join(target, "package.json"), '{"name":"example-project","version":"1.0.0"}\n');
     if (legacyContent !== null) {
@@ -166,7 +166,7 @@ test("setup help and temp-target install expose .opencode/skills/agents-123/SKIL
   assert.match(help.stdout, /`agents-123` skill/);
   assert.match(help.stdout, /trigger `123` \/ `@agents-123`/);
 
-  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-skill-setup-"));
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-skill-setup-"));
   t.after(() => fs.rmSync(target, { recursive: true, force: true }));
   fs.writeFileSync(
     path.join(target, "package.json"),

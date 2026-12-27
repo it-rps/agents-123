@@ -26,7 +26,7 @@ function runTool(args = [], options = {}) {
 }
 
 function makeFixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-context-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-context-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const write = (rel, size, fill = "x") => {
     const file = path.join(dir, rel);
@@ -147,7 +147,7 @@ test("context-usage --assets reports largest assets, warns over budgets and neve
 });
 
 test("context-usage --assets handles small/clean fixtures and usage errors", (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-context-clean-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-context-clean-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, ".agents", "contracts"), { recursive: true });
   fs.writeFileSync(path.join(dir, ".agents", "contracts", "small.md"), "tiny\n");
@@ -165,7 +165,7 @@ test("context-usage --assets handles small/clean fixtures and usage errors", (t)
   assert.equal(missing.code, 1, missing.out);
   assert.match(missing.stderr, /project root does not exist/);
 
-  const noAgents = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-context-no-agents-"));
+  const noAgents = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-context-no-agents-"));
   t.after(() => fs.rmSync(noAgents, { recursive: true, force: true }));
   const empty = runTool(["--assets", "--project", noAgents]);
   assert.equal(empty.code, 1, empty.out);
@@ -252,7 +252,7 @@ test("orchestrator keeps lean/full resume memory caps and context guidance", () 
 });
 
 test("setup installs context-usage with --assets and 40% help; installed tool works", (t) => {
-  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-context-setup-"));
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-context-setup-"));
   t.after(() => fs.rmSync(target, { recursive: true, force: true }));
   fs.writeFileSync(
     path.join(target, "package.json"),

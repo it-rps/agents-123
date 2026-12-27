@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PROJECT_ROOT = path.resolve(HERE, "..", "..");
 const DEFAULT_CONFIG_REL = ".agents/leak-guard.json";
-const HOOK_MARKER = "# agents-kit leak-check";
+const HOOK_MARKER = "# agents-123 leak-check";
+const LEGACY_HOOK_MARKERS = ["# agents-kit leak-check"];
 const MAX_SCAN_BYTES = 1024 * 1024;
 
 const USAGE = `Usage: node .agents/tools/agents-leak-check.mjs [options]
@@ -32,7 +33,7 @@ Modes (mutually exclusive; default --staged):
   --project <dir>        Project/repo root (default: framework repo root)
   --config <path>        Local config JSON (default: .agents/leak-guard.json; optional)
   --install-hooks        Install opt-in .git/hooks/pre-commit (--staged) and
-                         pre-push (--range) with the agents-kit marker; refuses
+                         pre-push (--range) with the agents-123 marker; refuses
                          to overwrite foreign hooks without the marker
   --json                 Machine-readable JSON output
   -h, --help             Show this help
@@ -643,7 +644,9 @@ function installHooks(projectRoot) {
       } catch (error) {
         throw new CliError(`cannot read existing hook ${hookPath}: ${error.message}`);
       }
-      if (!content.includes(HOOK_MARKER)) {
+      const hasMarker =
+        content.includes(HOOK_MARKER) || LEGACY_HOOK_MARKERS.some((marker) => content.includes(marker));
+      if (!hasMarker) {
         throw new CliError(`refusing to overwrite foreign hook without marker "${HOOK_MARKER}": ${hookPath}`);
       }
     }

@@ -78,7 +78,7 @@ test("model metadata guidance documents same-model-different-effort policy", () 
 });
 
 test("setup install copies model-aware types, orchestrator and model docs to a temp target", (t) => {
-  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-kit-model-setup-"));
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-model-setup-"));
   t.after(() => fs.rmSync(target, { recursive: true, force: true }));
   fs.writeFileSync(
     path.join(target, "package.json"),

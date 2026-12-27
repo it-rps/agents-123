@@ -3,9 +3,9 @@
  * Portable installer for the `.agents` subagent orchestration framework.
  *
  * Usage:
- *   npx github:it-rps/agents-kit                                (run inside the target project)
+ *   npx github:it-rps/agents-123                                (run inside the target project)
  *   node .agents/subagents/setup.mjs [--target <dir>] [--name "<Project Name>"] [--force] [--dry-run] [--skip-install]
- *   node subagents/setup.mjs --target ../new-project            (standalone agents-kit layout)
+ *   node subagents/setup.mjs --target ../new-project            (standalone agents-123 layout)
  *
  * `--target` defaults to the current working directory. When the target has a
  * package.json without tsx, setup installs tsx as a devDependency (using the
@@ -49,7 +49,7 @@ const TEXT_EXTENSIONS = new Set([".ts", ".mjs", ".js", ".md", ".json", ".txt", "
 const PLACEHOLDER = "{{PROJECT_NAME}}";
 const LEGACY_SKILL_REL = `.opencode/skills/${["subagent", "orchestrator"].join("-")}`;
 
-const USAGE = `Usage: npx github:it-rps/agents-kit [options]
+const USAGE = `Usage: npx github:it-rps/agents-123 [options]
        node .agents/subagents/setup.mjs [--target <dir>] [options]
        node subagents/setup.mjs --target <dir> [options]
 
@@ -312,7 +312,7 @@ function main() {
   const templateDir = resolveTemplateDir();
   if (!templateDir) fail("could not locate starter templates (looked for ../templates/starter and ../template relative to setup.mjs)");
 
-  console.log(`agents-kit setup → ${target}`);
+  console.log(`agents-123 setup → ${target}`);
   console.log(`Project: ${projectName}${opts.dryRun ? " (dry-run)" : ""}${opts.force ? " (force)" : ""}`);
   console.log("");
 

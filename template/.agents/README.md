@@ -158,7 +158,7 @@ Run before public commits/pushes/PRs (or add local opt-in hooks with `--install-
 
 Config `{ terms?: string[], patterns?: string[], allow?: string[] }`: `terms` case-insensitive literals, `patterns` case-insensitive RegExp (invalid regex/malformed JSON or schema exits 2), `allow` globs/prefixes skip changed paths and override forbidden-file matches; the config path itself is forbidden in diffs. Built-in rules: `private-path` (home paths), `secret-private-key` (PEM private-key headers), `secret-token` (GitHub/AWS/Slack tokens, JWTs, Bearer headers), and `forbidden-file` (`.env`/`.env.*` except `.env.example`/`.env.sample`/`.env.template`, `*.pem`/`*.key`/`*.p12`/`*.pfx`, `.agents/leak-guard.json`, `.agents/state/archive/**`, `.agents/state/.prune.lock`, `.agents/state/status.json`, checkpoints and memory files except `README.md`/`_template.md`).
 
-Built-in secret/path findings and `config-term`/`config-pattern` matches are fully redacted in every report (`[redacted:<rule>]`). Exit codes: `0` clean, `1` findings, `2` usage/config/git error. `--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `pre-push` (`--range`) that invoke the tool by its path relative to the repo root (or an absolute path when outside it) with an explicit `--project`; idempotent with the `# agents-kit leak-check` marker and refuses (exit 2) to overwrite foreign hooks. Hooks are opt-in and never installed by setup.
+Built-in secret/path findings and `config-term`/`config-pattern` matches are fully redacted in every report (`[redacted:<rule>]`). Exit codes: `0` clean, `1` findings, `2` usage/config/git error. `--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `pre-push` (`--range`) that invoke the tool by its path relative to the repo root (or an absolute path when outside it) with an explicit `--project`; idempotent with the `# agents-123 leak-check` marker and refuses (exit 2) to overwrite foreign hooks. Hooks are opt-in and never installed by setup.
 
 ## Token & context optimization
 
@@ -174,4 +174,4 @@ Built-in secret/path findings and `config-term`/`config-pattern` matches are ful
 - Node.js >= 20 (for `setup.mjs` and `agents-learn.ts` via `tsx`)
 - `tsx` to run the TypeScript engine (`npm i -D tsx` or use the project's existing toolchain)
 - OpenCode for harness agents/skills (`opencode api get /api/agent -H "x-opencode-directory: $(pwd)"` to verify discovery)
-- Optional: the standalone kit (`agents-kit`) ships the same engine + templates for installing into projects without this repo.
+- Optional: the standalone kit (`agents-123`) ships the same engine + templates for installing into projects without this repo.

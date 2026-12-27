@@ -1,6 +1,6 @@
 ---
 name: agents-123
-description: "Trigger keywords: when the user sends `123` or mentions `@agents-123` (legacy `@subagent-orchestrator` alias), load this skill and act as the orchestrator for the ENTIRE session (plan/resume/dispatch waves, exclusive ownership, gates, checkpoints, leak-check). Also use to set up and run the portable roster-as-code agents-kit / subagent orchestration framework (.agents/subagents, waves, exclusive ownership, checkpoints, self-learning memory, HR/QA loop) in any project — installing agents-kit / agents:setup into a new project, or coordinating subagents in a project that already has .agents/subagents/project.ts."
+description: "Trigger keywords: when the user sends `123` or mentions `@agents-123` (legacy `@subagent-orchestrator` alias), load this skill and act as the orchestrator for the ENTIRE session (plan/resume/dispatch waves, exclusive ownership, gates, checkpoints, leak-check). Also use to set up and run the portable roster-as-code agents-123 / subagent orchestration framework (.agents/subagents, waves, exclusive ownership, checkpoints, self-learning memory, HR/QA loop) in any project — installing agents-123 / agents:setup into a new project, or coordinating subagents in a project that already has .agents/subagents/project.ts."
 ---
 
 # agents-123 — Subagent Orchestrator (`.agents/` framework)
@@ -17,11 +17,11 @@ Use this skill when you need to **install** the portable orchestration framework
 
 - "Set up subagents / orchestration / agent team in this project" → run the installer (`setup.mjs`).
 - Starting, resuming or delegating work across multiple specialist agents in a repo with `.agents/` → follow the plan/resume/learn workflow below.
-- Copying the framework into a new codebase from the standalone kit (`agents-kit`) or from a repo that already has it.
+- Copying the framework into a new codebase from the standalone kit (`agents-123`) or from a repo that already has it.
 
 ## Install into a project
 
-From the standalone kit (`agents-kit/`):
+From the standalone kit (`agents-123/`):
 
 ```bash
 node subagents/setup.mjs --target ../my-project --name "My Project"
@@ -79,7 +79,7 @@ The orchestrator owns planning, decisions, contract edits, review and gates (hig
 
 ## Public repo leak check
 
-Run before public commits/pushes/PRs: `npm run agents:leak-check` (`--staged`, default), `--range [<rev>]` with optional `--base <ref>` (default `origin/HEAD` → `origin/main` → `main`; scans `merge-base(base,HEAD)..HEAD` added lines + committed paths), or `--all` (tracked text files; skips binary and >1MB). Flags: `--project <dir>`, `--config <path>` (default optional `.agents/leak-guard.json`, example `.agents/leak-guard.example.json`), `--json`, `-h/--help`. Config `{ terms?: string[], patterns?: string[], allow?: string[] }` (case-insensitive literal terms/RegExp patterns; allow globs/prefixes skip paths and override forbidden files; malformed JSON/schema/invalid regex exits 2). Built-in rules: `private-path`, `secret-private-key`, `secret-token` (GitHub/AWS/Slack/JWT/Bearer), `forbidden-file` (`.env*` except example/sample/template, `*.pem`/`*.key`/`*.p12`/`*.pfx`, `.agents/leak-guard.json`, archive/status/lock/checkpoint/memory files except READMEs/templates). Built-in secret/path findings and config term/pattern matches are fully redacted (`[redacted:<rule>]`); findings sorted deterministically; exit `0` clean / `1` findings / `2` error. Hooks are opt-in only: `--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `pre-push` (`--range`) invoking the tool by its repo-relative (or absolute outside-repo) path with an explicit `--project`, idempotent with the `# agents-kit leak-check` marker, refusing to overwrite foreign hooks; never auto-installed.
+Run before public commits/pushes/PRs: `npm run agents:leak-check` (`--staged`, default), `--range [<rev>]` with optional `--base <ref>` (default `origin/HEAD` → `origin/main` → `main`; scans `merge-base(base,HEAD)..HEAD` added lines + committed paths), or `--all` (tracked text files; skips binary and >1MB). Flags: `--project <dir>`, `--config <path>` (default optional `.agents/leak-guard.json`, example `.agents/leak-guard.example.json`), `--json`, `-h/--help`. Config `{ terms?: string[], patterns?: string[], allow?: string[] }` (case-insensitive literal terms/RegExp patterns; allow globs/prefixes skip paths and override forbidden files; malformed JSON/schema/invalid regex exits 2). Built-in rules: `private-path`, `secret-private-key`, `secret-token` (GitHub/AWS/Slack/JWT/Bearer), `forbidden-file` (`.env*` except example/sample/template, `*.pem`/`*.key`/`*.p12`/`*.pfx`, `.agents/leak-guard.json`, archive/status/lock/checkpoint/memory files except READMEs/templates). Built-in secret/path findings and config term/pattern matches are fully redacted (`[redacted:<rule>]`); findings sorted deterministically; exit `0` clean / `1` findings / `2` error. Hooks are opt-in only: `--install-hooks` writes executable `.git/hooks/pre-commit` (`--staged`) and `pre-push` (`--range`) invoking the tool by its repo-relative (or absolute outside-repo) path with an explicit `--project`, idempotent with the `# agents-123 leak-check` marker, refusing to overwrite foreign hooks; never auto-installed.
 
 ## Workflow
 

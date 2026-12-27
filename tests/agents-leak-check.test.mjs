@@ -598,7 +598,7 @@ test("install-hooks writes executable marker hooks, is idempotent, refuses forei
     assert.equal(stat.mode & 0o111, 0o111, `${hookPath} must be executable`);
     const body = fs.readFileSync(hookPath, "utf8");
     assert.match(body, /^#!\/bin\/sh\n/);
-    assert.match(body, /# agents-kit leak-check/);
+    assert.match(body, /# agents-123 leak-check/);
     assert.match(body, /cd '/);
     assert.match(body, new RegExp(realRepo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
@@ -634,6 +634,18 @@ test("install-hooks writes executable marker hooks, is idempotent, refuses forei
   assert.match(refused.stderr, /refusing to overwrite foreign hook/);
   assert.equal(fs.readFileSync(foreign, "utf8"), "#!/bin/sh\necho custom hook\n");
   assert.equal(fs.existsSync(path.join(repo2, ".git", "hooks", "pre-commit")), false);
+
+  // Hooks installed under the legacy agents-kit marker are migrated to the new marker.
+  const repo3 = setupRepo(t);
+  fs.mkdirSync(path.join(repo3, ".git", "hooks"), { recursive: true });
+  const legacyHook = path.join(repo3, ".git", "hooks", "pre-commit");
+  const legacyMarker = ["#", ["agents", "kit"].join("-"), "leak-check"].join(" ");
+  fs.writeFileSync(legacyHook, `#!/bin/sh\n${legacyMarker} — old\n`, { mode: 0o755 });
+  const migrated = runTool(repo3, ["--install-hooks"]);
+  assert.equal(migrated.code, 0, migrated.out);
+  const migratedBody = fs.readFileSync(legacyHook, "utf8");
+  assert.match(migratedBody, /# agents-123 leak-check/);
+  assert.doesNotMatch(migratedBody, /agents-kit leak-check/);
 });
 
 test("install-hooks uses the repo-relative tool path when installed under .agents/tools", (t) => {
