@@ -5,6 +5,7 @@ Drop it into any repo to get:
 
 - **Roster as code** — `.agents/subagents/project.ts` + one `defineSubagent` file per agent, validated by `npm run agents:plan`.
 - **Waves + ownership** — exclusive write paths, dependencies, and exit gates between waves.
+- **Pre-spawn gate** — `npm run agents:spawn -- <id>` checks the orchestrator roster/deps/state and prints `SPAWN OK` + the brief (or `SPAWN BLOCKED`); on OK, spawn immediately.
 - **Helpers** — any subagent may spawn bounded helper subagents with narrow briefs and non-overlapping edit scope.
 - **Checkpoints + resume** — durable progress in `.agents/state/`, cold-start briefs via `npm run agents:resume [-- <id>]`.
 - **Self-learning memory** — shared profile + append-only per-agent lessons via `npm run agents:learn -- <id> "<lesson>"`.
@@ -51,6 +52,7 @@ After setup:
 ```bash
 npm run agents:plan                     # validate roster + print waves/ownership/status
 npm run agents:resume                   # cold-start briefs (add -- <id> for one agent)
+npm run agents:spawn -- <agent-id>      # pre-spawn gate: SPAWN OK + brief, or SPAWN BLOCKED
 npm run agents:learn -- <id> "<lesson>" # append a timeless lesson
 npm run agents:context -- --all         # context-window usage
 npm run agents:context -- --assets      # offline asset-size audit

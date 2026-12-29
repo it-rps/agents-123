@@ -36,15 +36,21 @@ const MEMORY_LEAN_MAX_CHARS = 2000;
 const MEMORY_FULL_MAX_LINES = 40;
 const MEMORY_FULL_MAX_CHARS = 4000;
 
-const USAGE = `Usage: tsx .agents/subagents/orchestrator.ts [--resume [agentId]] [--full]
+const USAGE = `Usage: tsx .agents/subagents/orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--full]
 
 Commands:
   (no args)             Validate roster + print plan, waves, ownership map, status
   --resume [agentId]    Cold-start brief(s) with checkpoint + memory excerpts
                         (lean default caps: ${MEMORY_LEAN_MAX_LINES} lines / ${MEMORY_LEAN_MAX_CHARS} chars per memory file)
-  --full                With --resume: use full memory caps (${MEMORY_FULL_MAX_LINES} lines / ${MEMORY_FULL_MAX_CHARS} chars)
+  --spawn <agentId>     Read-only pre-spawn gate: validate roster + dependencies + state,
+                        then print SPAWN OK + the ready brief (SPAWN BLOCKED exits 1)
+  --full                With --resume/--spawn: use full memory caps (${MEMORY_FULL_MAX_LINES} lines / ${MEMORY_FULL_MAX_CHARS} chars)
   -h, --help            Show this help
 
+--spawn is deterministic and script-only: run it before every roster subagent spawn.
+Exit 0 with SPAWN OK means spawn immediately with the printed brief — do not
+delegate or repeat the readiness check. Non-zero SPAWN BLOCKED means do not spawn;
+clear the printed blockers (or resume the stored session) first.
 Memory excerpts are lean by default to save tokens; disk files stay authoritative.
 Use --full only when an agent needs the longer memory tail. Token discipline:
 prefer targeted search + read offset/limit over whole files, cap long command
@@ -240,6 +246,49 @@ export function runnableSubagents(
       !completed.has(agent.id) &&
       agent.dependsOn.every((dep) => completed.has(dep)),
   );
+}
+
+/**
+ * Deterministic pre-spawn gate for one roster agent. Empty array means the
+ * orchestrator state allows a fresh spawn right now; any entry blocks it.
+ */
+export function spawnIssues(
+  agent: SubagentDefinition,
+  state: OrchestrationState,
+): string[] {
+  const issues: string[] = [];
+  const status = state.agents[agent.id] ?? "pending";
+  const session = state.sessions?.[agent.id];
+  const sessionHint = session?.sessionID ? ` (sessionID ${session.sessionID})` : "";
+
+  if (status === "completed") {
+    issues.push(
+      `${agent.id} is already completed${sessionHint} — do not spawn again; reset status to pending only for explicitly new work`,
+    );
+  } else if (status === "running") {
+    issues.push(
+      `${agent.id} is already running${sessionHint} — resume the stored session via subagent({ sessionID }) instead of spawning a new one`,
+    );
+  } else if (status === "blocked") {
+    issues.push(
+      `${agent.id} is blocked${sessionHint} — resume the stored session, or reset status to pending before spawning`,
+    );
+  } else if (session?.state === "active" || session?.state === "quota_blocked") {
+    issues.push(
+      `${agent.id} has a stored session in state ${session.state}${sessionHint} — resume it via subagent({ sessionID }) instead of spawning a new one`,
+    );
+  }
+
+  for (const dep of agent.dependsOn) {
+    if (dep === "orchestrator") continue;
+    const depStatus = state.agents[dep] ?? "pending";
+    if (depStatus !== "completed") {
+      issues.push(
+        `dependency ${dep} is ${depStatus} (must be completed before spawning ${agent.id})`,
+      );
+    }
+  }
+  return issues;
 }
 
 /** Read the tail of a memory file (line- and char-capped), or null if absent. */
@@ -487,6 +536,12 @@ function main(): void {
   }
   const issues = validateRoster();
 
+  if (args.includes("--resume") && args.includes("--spawn")) {
+    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--full]");
+    process.exitCode = 1;
+    return;
+  }
+
   if (args.includes("--resume")) {
     if (issues.length > 0) {
       console.error("Roster validation failed:");
@@ -512,8 +567,47 @@ function main(): void {
     return;
   }
 
+  if (args.includes("--spawn")) {
+    if (issues.length > 0) {
+      console.error("SPAWN BLOCKED — roster validation failed:");
+      for (const issue of issues) console.error(`  - ${issue}`);
+      process.exitCode = 1;
+      return;
+    }
+    const rest = args.filter((arg) => arg !== "--spawn");
+    if (rest.length !== 1 || rest[0]?.startsWith("--")) {
+      console.error("SPAWN BLOCKED — --spawn requires exactly one <agentId>");
+      console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--full]");
+      process.exitCode = 1;
+      return;
+    }
+    const requested = rest[0];
+    if (requested === undefined || !isSubagentId(requested)) {
+      console.error(`SPAWN BLOCKED — unknown subagent: ${requested ?? ""}`);
+      console.error(`Known subagents: ${ROSTER.map((agent) => agent.id).join(", ")}`);
+      process.exitCode = 1;
+      return;
+    }
+    const state = loadState();
+    const agent = getSubagent(requested);
+    const blockers = spawnIssues(agent, state);
+    if (blockers.length > 0) {
+      console.error(`SPAWN BLOCKED — ${requested}`);
+      for (const blocker of blockers) console.error(`  - ${blocker}`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`SPAWN OK — ${requested} (wave ${agent.wave})`);
+    console.log(
+      "Spawn now with the brief below (use the orchestrator's model; record the sessionID in state and your checkpoint). No further readiness check is needed.",
+    );
+    console.log("");
+    console.log(renderAgentBrief(agent, state, { full }));
+    return;
+  }
+
   if (full) {
-    console.error("--full is only valid with --resume");
+    console.error("--full is only valid with --resume or --spawn");
     console.error(USAGE);
     process.exitCode = 1;
     return;
@@ -521,7 +615,7 @@ function main(): void {
 
   if (args.length > 0) {
     console.error(`Unknown argument${args.length > 1 ? "s" : ""}: ${args.join(" ")}`);
-    console.error("Usage: orchestrator.ts [--resume [agentId]] [--full]");
+    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--full]");
     process.exitCode = 1;
     return;
   }

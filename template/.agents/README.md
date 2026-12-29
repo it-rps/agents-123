@@ -10,7 +10,7 @@ Installed into **{{PROJECT_NAME}}** by `npm run agents:setup`.
 .agents/
   subagents/
     types.ts        generic types + defineSubagent / defineProject
-    orchestrator.ts generic engine (plan, resume briefs, state, validation, memory excerpts)
+    orchestrator.ts generic engine (plan, spawn preflight gate, resume briefs, state, validation, memory excerpts)
     index.ts        barrel exports
     setup.mjs       installer: copy this framework into any project
     project.ts      THIS project's config: name, orchestrator meta, roster, waves, contract/state paths
@@ -42,7 +42,7 @@ npm run agents:setup -- --target ../other --name "My App"
 
 Flags: `--target <dir>` (required), `--name "<Project Name>"` (default: target folder basename), `--force` (overwrite existing files), `--dry-run` (list actions, write nothing), `--help`.
 
-The installer copies the generic engine, starter `project.ts` + agents (`lead-writer` (effort high), `qa-verifier` (medium), `hr` (medium)), tools (`context-usage.mjs`, `agents-learn.ts`, `agents-prune.mjs`, `agents-leak-check.mjs`), `leak-guard.example.json`, memory/state/checkpoint templates, sanitized `.opencode/agents/{hr,research,fetch}.md` and the `agents-123` skill (send `123` or `@agents-123` to act as orchestrator for the whole session), patches `package.json` scripts (`agents:plan`, `agents:resume`, `agents:context`, `agents:learn`, `agents:prune`, `agents:leak-check`, `agents:setup`), appends `.gitignore` entries (including `.agents/state/archive/`, `.agents/state/.prune.lock` and `.agents/leak-guard.json`), scans the target (`package.json`, common folders) into `.agents/memory/project-profile.md`, and runs `agents:plan` when `tsx` is available. It never edits the target's `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself. Setup **never installs git hooks**; leak-check hooks are opt-in via `agents:leak-check --install-hooks`. The prune and leak-check tools are plain Node ESM and work standalone (no `package.json` required) via `node .agents/tools/<tool>.mjs`.
+The installer copies the generic engine, starter `project.ts` + agents (`lead-writer` (effort high), `qa-verifier` (medium), `hr` (medium)), tools (`context-usage.mjs`, `agents-learn.ts`, `agents-prune.mjs`, `agents-leak-check.mjs`), `leak-guard.example.json`, memory/state/checkpoint templates, sanitized `.opencode/agents/{hr,research,fetch}.md` and the `agents-123` skill (send `123` or `@agents-123` to act as orchestrator for the whole session), patches `package.json` scripts (`agents:plan`, `agents:resume`, `agents:spawn`, `agents:context`, `agents:learn`, `agents:prune`, `agents:leak-check`, `agents:setup`), appends `.gitignore` entries (including `.agents/state/archive/`, `.agents/state/.prune.lock` and `.agents/leak-guard.json`), scans the target (`package.json`, common folders) into `.agents/memory/project-profile.md`, and runs `agents:plan` when `tsx` is available. It never edits the target's `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself. Setup **never installs git hooks**; leak-check hooks are opt-in via `agents:leak-check --install-hooks`. The prune and leak-check tools are plain Node ESM and work standalone (no `package.json` required) via `node .agents/tools/<tool>.mjs`.
 
 ## Customize `project.ts`
 
@@ -57,12 +57,15 @@ The installer copies the generic engine, starter `project.ts` + agents (`lead-wr
 
 Roster rules enforced by `npm run agents:plan` (`validateRoster`): unique ids, non-empty owns/outputs/verification/handoff, valid effort when set (`low`/`medium`/`high`), `dependsOn` only on strictly earlier waves, `contractDependsOn` only within the same wave, no ownership overlap (glob `/**` suffix normalized), every agent assigned to a wave.
 
+**Pre-spawn gate (`npm run agents:spawn -- <agent-id>`):** read-only script check against the orchestrator before every roster subagent spawn. It validates the roster, rejects unknown ids, requires all hard `dependsOn` agents to be `completed`, and blocks agents that are already `completed`, `running`, `blocked`, or have an `active`/`quota_blocked` stored session (resume the stored session via `subagent({ sessionID })` instead). Exit `0` prints `SPAWN OK` + the ready brief — spawn immediately with that brief, with no agent or LLM pre-processing; exit `1` prints `SPAWN BLOCKED` with reasons — do not spawn. Never delegate this check to an agent or re-derive it.
+
 ## Daily workflow
 
 ```bash
 npm run agents:plan                      # validate + print waves, effort, ownership map, live status
 npm run agents:resume                    # cold-start briefs for all agents (lean memory excerpts)
 npm run agents:resume -- qa-verifier     # one agent's brief (add --full for 40 lines / 4000 chars)
+npm run agents:spawn -- qa-verifier      # pre-spawn gate: SPAWN OK + brief, or SPAWN BLOCKED (exit 1)
 npm run agents:learn -- qa-verifier "Run db:reset before e2e."
 npm run agents:context -- --all          # optional: context-window usage (warn >= 40% of window)
 npm run agents:context -- --assets       # offline: largest context assets + size warnings
@@ -73,7 +76,7 @@ npm run agents:leak-check -- --range     # branch vs base before public push/PR
 ```
 
 1. **Plan** — edit `project.ts` + agent definitions, run `npm run agents:plan` until `Roster validation: OK`.
-2. **Dispatch** — start with wave 0; hand each subagent the resume brief or a task brief with explicit scope, ownership and verification. Record `sessionID`s in `.agents/state/status.json` and your checkpoint.
+2. **Dispatch (script-gated)** — before every roster subagent spawn, run `npm run agents:spawn -- <agent-id>`. On exit 0 (`SPAWN OK`) spawn immediately with the printed brief — no agent pre-processing or repeated readiness check. On exit 1 (`SPAWN BLOCKED`) do not spawn; clear the printed blockers (or resume the stored session via `subagent({ sessionID })`). Hand each subagent the brief with explicit scope, ownership and verification, and record `sessionID`s in `.agents/state/status.json` and your checkpoint.
 3. **Verify** — run the wave exit gates yourself; route failures to the owning agent and re-run.
 4. **Learn** — at task completion, record durable lessons with `npm run agents:learn -- <id> "<lesson>"` and update `memory/project-profile.md` when stack/commands change.
 5. **Recover** — after compaction/restart read `status.json` + checkpoints + memory, then resume stored sessions first via `subagent({ sessionID })`.

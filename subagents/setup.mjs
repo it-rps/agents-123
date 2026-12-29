@@ -28,6 +28,7 @@ const ENGINE_FILES = ["types.ts", "orchestrator.ts", "index.ts", "setup.mjs"];
 const DESIRED_SCRIPTS = {
   "agents:plan": "tsx .agents/subagents/orchestrator.ts",
   "agents:resume": "tsx .agents/subagents/orchestrator.ts --resume",
+  "agents:spawn": "tsx .agents/subagents/orchestrator.ts --spawn",
   "agents:context": "node .agents/tools/context-usage.mjs",
   "agents:learn": "tsx .agents/tools/agents-learn.ts",
   "agents:prune": "node .agents/tools/agents-prune.mjs",
@@ -68,7 +69,7 @@ What it does:
   - copies sanitized .opencode/agents/{hr,research,fetch}.md + the \`agents-123\` skill (trigger \`123\` / \`@agents-123\` = act as orchestrator for the whole session)
   - removes the legacy old-name orchestrator skill directory when it is the old kit skill
   - scans the target into .agents/memory/project-profile.md
-  - adds missing package.json scripts (agents:plan, agents:resume, agents:context, agents:learn, agents:prune, agents:leak-check, agents:setup)
+  - adds missing package.json scripts (agents:plan, agents:resume, agents:spawn, agents:context, agents:learn, agents:prune, agents:leak-check, agents:setup)
   - appends missing .gitignore entries (local logs/state/checkpoints/archive/prune lock/leak-guard config)
   - installs tsx as a devDependency when missing (npm/pnpm/yarn/bun, detected from the lockfile)
   - runs agents:plan in the target once node_modules/.bin/tsx exists
