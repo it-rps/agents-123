@@ -50,6 +50,22 @@ test("Hermes recovery maps one spawn result to its roster ID and uses lifecycle 
   assert.match(source, /Do not batch Hermes roster dispatches/i);
 });
 
+test("Hermes skill, brief and AGENTS snippet cover the protected AGENTS.md approval gate", () => {
+  const skill = read("template/.hermes/skills/agents-123/SKILL.md");
+  const source = read("subagents/orchestrator.ts");
+  const snippet = read("template/.agents/AGENTS.snippet.md");
+  assert.match(skill, /Protected agent-instruction files/i);
+  assert.match(skill, /delegation\.subagent_auto_approve/);
+  assert.match(skill, /one-operation human approval/i);
+  assert.match(skill, /approval was withdrawn before the user answered/);
+  assert.match(skill, /as few `patch` calls as possible/);
+  assert.match(skill, /no retry through `terminal`\/`execute_code`/);
+  assert.match(source, /Protected instruction files \(Hermes\)/);
+  assert.match(source, /one-operation user approval per patch call/);
+  assert.match(snippet, /Protected instruction files \(Hermes\)/);
+  assert.match(snippet, /delegation\.subagent_auto_approve/);
+});
+
 test("Hermes harness emits native dispatch guidance without OpenCode-only helpers", () => {
   const source = read( "subagents/orchestrator.ts");
   const types = read("subagents/types.ts");

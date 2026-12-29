@@ -78,6 +78,28 @@ on-demand, medium).
   readiness check; exit `1` prints `SPAWN BLOCKED` with reasons — do not spawn.
   Never delegate this check to an agent or re-derive it.
 
+### Hermes protected instruction files
+
+Hermes gates writes/patch to agent-instruction files (`AGENTS.md`, `CLAUDE.md`, `SOUL.md`, similar
+basenames, and `<repo>/.hermes/config.yaml`): every write needs a one-operation user approval, not
+covered by `--yolo`/auto-approve settings or a session/always grant. When a roster agent owns
+`AGENTS.md`:
+
+- Background `delegate_task` children are auto-denied by default
+  (`delegation.subagent_auto_approve: false`); the tool error says "denied by the user" even though
+  no prompt was shown. Check with `hermes config get delegation.subagent_auto_approve`.
+- Set `hermes config set delegation.subagent_auto_approve true` for the dispatch and keep the
+  orchestrator turn open until the user answers the chat approval prompt — the prompt is withdrawn
+  if the parent turn ends first ("approval was withdrawn before the user answered"). Revert the
+  setting to `false` when the child finishes.
+- One approval per `patch` call: batch all `AGENTS.md` edits into the fewest patch calls (combine
+  adjacent edits) and wait for each result.
+- If a write is denied, the child stops (no terminal/execute_code retry), records ready-to-apply
+  snippets in `.agents/state/checkpoints/<id>.md`, and reports BLOCKED. The orchestrator sets
+  `agents.<id>` = `blocked` while keeping `sessions.<id>.subagentID`; retry with
+  `delegate_task(action="continue", subagent_id="<id>")` once the approval path is ready, or let
+  the user apply the snippets.
+
 ## Daily workflow
 
 ```bash

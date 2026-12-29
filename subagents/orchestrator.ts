@@ -518,6 +518,9 @@ function renderAgentBrief(
     lines.push(
       "  j. Do not spawn another child. If the assigned scope exceeds this roster slice, finish safe bounded work, checkpoint, and return a specific split proposal to the orchestrator.",
     );
+    lines.push(
+      "  k. Protected instruction files (Hermes): writing agent-instruction files such as AGENTS.md needs a one-operation user approval per patch call (not bypassed by auto-approve or --yolo). Batch such edits into the fewest patch calls, wait for each tool result before the next, and stop if denied — never retry via terminal/execute_code. On a denial, save the ready-to-apply snippets in your checkpoint and report BLOCKED.",
+    );
     return lines.join("\n");
   }
   if (sessionID) {
