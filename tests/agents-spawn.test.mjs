@@ -35,7 +35,7 @@ test("orchestrator exposes a deterministic --spawn gate with OK/BLOCKED markers"
   assert.match(source, /session\?\.state === "active" \|\| session\?\.state === "quota_blocked"/);
   assert.match(source, /depStatus !== "completed"/);
   assert.match(source, /must be completed before spawning/);
-  assert.match(source, /renderAgentBrief\(agent, state, \{ full \}\)/);
+  assert.match(source, /renderAgentBrief\(agent, state, \{ full, harness \}\)/);
   assert.match(source, /No further readiness check is needed\./);
   assert.match(source, /--full is only valid with --resume or --spawn/);
 });

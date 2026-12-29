@@ -1,8 +1,8 @@
 # `.agents/` — Portable Subagent Orchestration Framework
 
-Roster-as-code orchestration for OpenCode projects: exclusive ownership,
+Roster-as-code orchestration for OpenCode and Hermes projects: exclusive ownership,
 verification-gated waves, cold-start checkpoints, self-learning memory, and a
-delegate-first orchestrator (`123` / `@agents-123` skill). Installed into
+delegate-first orchestrator (trigger `123` / `@agents-123`). Installed into
 **{{PROJECT_NAME}}** by `npm run agents:setup`.
 
 ## Layout
@@ -21,8 +21,9 @@ delegate-first orchestrator (`123` / `@agents-123` skill). Installed into
   AGENTS.snippet.md   governance block to paste into AGENTS.md
   reports/            QA reports (logs/ ignored)
 .opencode/
-  agents/           harness agents: hr, research, fetch
-  skills/agents-123/SKILL.md  trigger `123` / `@agents-123` = orchestrator for the whole session
+  agents/           optional OpenCode agents: hr, research, fetch
+  skills/agents-123/SKILL.md  OpenCode whole-session orchestration skill
+.hermes/skills/agents-123/SKILL.md  Hermes repo-local project skill (native delegate_task)
 ```
 
 ## Setup & upgrade
@@ -58,14 +59,21 @@ on-demand, medium).
 - The orchestrator never writes app code, docs or config itself and does not
   explore app code directly; direct edits are limited to `.agents/contracts/**`
   and `.agents/state/**`.
-- Roster agents are config, not OpenCode agent ids. Dispatch with
+- Roster agents are config, not OpenCode agent ids. Hermes uses native `delegate_task`
+  with the full printed brief + explicit task in `goal`/`context`; its child starts
+  fresh. OpenCode dispatches with
   `subagent({ agent: "general", description: "<id>: <task>", prompt: "<brief>\n\nTASK: <request>" })`;
   if `.opencode/agents/<id>.md` exists (e.g. `hr`), use that id instead.
-- **Pre-spawn gate (`npm run agents:spawn -- <agent-id>`):** deterministic
-  read-only check before every roster spawn. It validates roster, hard
+- **Pre-spawn gate:** run `npm run agents:spawn -- <agent-id>` for OpenCode or
+  `npm run agents:spawn -- --harness hermes <agent-id>` for Hermes. This is a
+  deterministic read-only check before every roster dispatch. It validates roster, hard
   dependencies and state; blocks agents already `completed`/`running`/`blocked`
   or with stored `active`/`quota_blocked` sessions (resume via
-  `subagent({ sessionID })` instead). Exit `0` prints `SPAWN OK` + ready brief —
+  `subagent({ sessionID })` instead in OpenCode. Hermes dispatches one roster task
+  per call and stores the sole returned `subagent_ids[0]` as `subagentID` under
+  `sessions.<id>`; resume with `delegate_task(action="list")`, then steer/continue
+  using the stored ID and an explicit `message`.
+  Exit `0` prints `SPAWN OK` + ready brief —
   spawn immediately with that brief, no agent pre-processing and no further
   readiness check; exit `1` prints `SPAWN BLOCKED` with reasons — do not spawn.
   Never delegate this check to an agent or re-derive it.
@@ -74,7 +82,8 @@ on-demand, medium).
 
 ```bash
 npm run agents:plan                   # validate + print waves, effort, ownership, status
-npm run agents:spawn -- <agent-id>    # gate + brief: SPAWN OK -> spawn now; SPAWN BLOCKED exit 1
+npm run agents:spawn -- <agent-id>    # OpenCode gate + brief; use --harness hermes for Hermes
+npm run agents:spawn -- --harness hermes <id> # Hermes gate + delegate_task-ready brief
 npm run agents:learn -- <id> "<lesson>"
 npm run agents:leak-check -- --range  # leak scan before public push/PR
 ```
@@ -84,15 +93,15 @@ Occasional: `agents:prune` (dry-run; `--apply` between waves), `agents:resume`
 `--assets`), `agents:setup` (install/upgrade elsewhere).
 
 1. **Plan** — edit `project.ts`/agent files; `npm run agents:plan` prints `Roster validation: OK`. On resume read `status.json` + `orchestrator.md` first.
-2. **Dispatch** — run `agents:spawn -- <id>`, spawn via `subagent` on `SPAWN OK`, record sessionIDs in `status.json` + checkpoint; on `SPAWN BLOCKED` clear blockers or resume the stored session.
-3. **Ownership & helpers** — each path has one writer; helpers (`explore` read-only, `general` bounded edits) extend the parent's ownership with no overlap, never write the same file concurrently, never spawn subagents, and get narrow briefs with deliverable/report format/do-not-touch paths. Parent integrates/verifies and records helper sessions.
+2. **Dispatch** — run `agents:spawn -- <id>`, dispatch via Hermes `delegate_task` or OpenCode `subagent` on `SPAWN OK`, record the sole returned `subagent_ids[0]`/`sessionID` in status + checkpoint; on `SPAWN BLOCKED` clear blockers or resume the stored session.
+3. **Ownership & helpers** — each path has one writer. OpenCode helpers (`explore` read-only, `general` bounded edits) extend parent ownership; in Hermes, child agents are leaves and report split proposals to the orchestrator instead. Never write the same file concurrently; parent integrates/verifies and records returned handles.
 4. **Gates** — run wave exit gates; route failures to the owner and re-run. Cap output and log long runs under `.agents/reports/logs/`.
 5. **Learn** — at completion record durable lessons with `npm run agents:learn -- <id> "<lesson>"`; update `project-profile.md` when stack/commands/ports change.
-6. **Recover** — after compaction/restart read state + checkpoints + memory, then resume stored sessions first (`subagent({ sessionID })`).
+6. **Recover** — after compaction/restart read state + checkpoints + memory; OpenCode resumes `sessionID` with `subagent({ sessionID })`, Hermes uses stored `subagent_id` with `delegate_task` list/steer/continue.
 
 ## State, memory & checkpoints
 
-- `.agents/state/status.json` — `{ updatedAt, agents: { <id>: pending|running|completed|blocked }, sessions: { <id>: { sessionID, state, checkpoint, updatedAt, note } } }`. Missing file defaults to pending.
+- `.agents/state/status.json` — `{ updatedAt, agents: { <id>: pending|running|completed|blocked }, sessions: { <id>: { sessionID?, subagentID?, state, checkpoint, updatedAt, note } } }`. OpenCode records `sessionID`; Hermes records the returned `subagent_id` as `subagentID`. Missing file defaults to pending.
 - `.agents/state/checkpoints/<agent-id>.md` — per-agent source of truth (protocol/template in `checkpoints/README.md`). `orchestrator.md` holds Objective, Current state, Sessions, Gates & evidence, Decisions, Next moves, Blockers, Updated.
 - `.agents/memory/project-profile.md` — shared stack/commands/directories/ports/rules. `.agents/memory/<agent-id>.md` — append-only timeless lessons. No secrets, no task status.
 - Briefs embed lean memory excerpts by default (20 lines / 2000 chars per file); `agents:resume -- <id> --full` restores 40 lines / 4000 chars.
@@ -100,10 +109,10 @@ Occasional: `agents:prune` (dry-run; `--apply` between waves), `agents:resume`
 
 ## Token & context optimization
 
-- **Read budget:** no `cat`/`sed`/`ls -R`/`grep -R`, whole large files, or full logs/diffs. Use targeted `rg -n`/`rg --files` + `read` offset/limit (≤ 200 lines per read), cap shell output (`head`/`tail`), batch independent calls, and avoid re-reading unchanged files or re-running unchanged gates.
-- Delegate broad audits/big-file reads to `explore`/helpers with exact `file:line` + short excerpts; keep briefs narrow (needed contract section/ownership/gates only).
+- **Read budget:** no `cat`/`sed`/`ls -R`/`grep -R`, whole large files, or full logs/diffs. Use targeted `rg -n`/`rg --files` + `read` offset/limit (≤ 200 lines per read), or Hermes `search_files` + `read_file` with offsets/limits; cap shell output (`head`/`tail`), batch independent calls, and avoid re-reading unchanged files or re-running unchanged gates.
+- Delegate broad audits/big-file reads to `explore`/helpers in OpenCode; in Hermes, keep child scopes bounded and ask the top-level orchestrator to dispatch another roster task when needed.
 - Write comments/docstrings only for non-obvious intent — no boilerplate headers, narrating comments, speculative docs or unrelated formatting.
-- If a task needs a multi-file audit or > ~3 broad reads, delegate to a helper first. At ≥ 40% context (or if the next read would cross it), checkpoint and split/handoff — never push through to repeated compactions.
+- If a task needs a multi-file audit or > ~3 broad reads, use an OpenCode helper or ask the Hermes orchestrator to split the work before reading.
 - **Context rule:** check `npm run agents:context` at task start, wave boundaries and before big reads/long gates (not every step). Primary warning is `>= 40%` of `window.limit` for every model size — never a fixed token count (e.g. 1M → 400,000; 512k → 204,800; 256k → 102,400). The `<= 20k` headroom-to-compaction warning is only a late safety net. Compact only at planned wave boundaries, not mid-task from big outputs.
 - Audit prompt bloat offline with `npm run agents:context -- --assets` (warns: contract > 40KB, checkpoint > 20KB, memory > 8KB, report > 50KB, status > 32KB; archive totals separate). Prune old completed state between waves with `npm run agents:prune -- --apply`.
 
@@ -131,6 +140,8 @@ exists only for an explicit, deliberate override if ever truly needed. The
 engine only validates a non-empty string and prints `Model: <model>` or
 `Model: unset — inherits orchestrator model` in `agents:plan`/`agents:resume`;
 the harness must pass the actual model (the engine never dispatches a model).
+For Hermes, `model`/`effort` are advisory: use the configured delegate_task route and
+carry the suggested effort in context rather than passing unsupported parameters.
 Record any deliberate override and rationale in the dispatch brief.
 
 ## Public repo leak check
@@ -163,5 +174,5 @@ Full flags: `node .agents/tools/agents-prune.mjs --help`.
 ## Requirements
 
 - Node.js >= 20 and `tsx` for the TypeScript engine/CLI
-- OpenCode for harness agents/skills (`opencode api get /api/agent -H "x-opencode-directory: $(pwd)"`)
+- OpenCode is optional for custom harness agents/skills; Hermes uses the repo-local `.hermes/skills/agents-123` skill and native `delegate_task`
 - Works in any stack; commands in `project.ts` are strings
