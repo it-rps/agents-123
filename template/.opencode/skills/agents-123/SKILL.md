@@ -84,18 +84,13 @@ Run before public commits/pushes/PRs: `npm run agents:leak-check` (`--staged`, d
 ## Workflow
 
 ```bash
-npm run agents:plan                     # validate roster + print waves, effort, model, ownership map, live status
-npm run agents:resume                   # all cold-start briefs (lean memory excerpts; add --full for 40/4000)
-npm run agents:resume -- <agent-id>     # one brief
-npm run agents:spawn -- <agent-id>      # pre-spawn gate: SPAWN OK + ready brief (exit 0) or SPAWN BLOCKED (exit 1)
+npm run agents:plan                    # validate roster + print waves, effort, model, ownership, status
+npm run agents:spawn -- <agent-id>     # pre-spawn gate: SPAWN OK + brief (exit 0) or SPAWN BLOCKED (exit 1)
 npm run agents:learn -- <agent-id> "<lesson>"
-npm run agents:context -- --all         # optional: OpenCode context-window usage (warn >= 40% of window)
-npm run agents:context -- --assets      # offline: largest context assets + size warnings
-npm run agents:prune                    # dry-run prune report (writes nothing)
-npm run agents:prune -- --apply         # archive old completed state between waves
-npm run agents:leak-check               # staged leak scan (exit 1 on findings)
-npm run agents:leak-check -- --range    # branch vs base before public push/PR
+npm run agents:leak-check -- --range   # branch vs base before public push/PR
 ```
+
+Occasional: `agents:resume` (all/one cold-start brief; `--full` for 40/4000), `agents:context` (`--all` usage, `--assets` audit), `agents:prune` (dry-run; `--apply` archives old state between waves), `agents:setup` (install into another project). Details below; each tool supports `--help`.
 
 1. **Plan** — edit `project.ts` + agent files; `npm run agents:plan` must print `Roster validation: OK`.
 2. **Dispatch (script-gated)** — run waves in order and, before EVERY roster subagent spawn, run `npm run agents:spawn -- <agent-id>` (deterministic orchestrator preflight; do not delegate or re-derive the check with an agent). If it exits 0 and prints `SPAWN OK`, spawn immediately with the printed brief — no extra agent processing or re-validation. If it exits non-zero with `SPAWN BLOCKED`, do not spawn: clear the printed blockers (complete dependencies) or resume the stored session via `subagent({ sessionID })`. Record `sessionID`s in `.agents/state/status.json` and `.agents/state/checkpoints/orchestrator.md`. The orchestrator never writes code/docs/config itself; it assigns, reviews evidence, runs gates, routes defects.

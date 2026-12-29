@@ -62,18 +62,13 @@ Roster rules enforced by `npm run agents:plan` (`validateRoster`): unique ids, n
 ## Daily workflow
 
 ```bash
-npm run agents:plan                      # validate + print waves, effort, ownership map, live status
-npm run agents:resume                    # cold-start briefs for all agents (lean memory excerpts)
-npm run agents:resume -- qa-verifier     # one agent's brief (add --full for 40 lines / 4000 chars)
-npm run agents:spawn -- qa-verifier      # pre-spawn gate: SPAWN OK + brief, or SPAWN BLOCKED (exit 1)
-npm run agents:learn -- qa-verifier "Run db:reset before e2e."
-npm run agents:context -- --all          # optional: context-window usage (warn >= 40% of window)
-npm run agents:context -- --assets       # offline: largest context assets + size warnings
-npm run agents:prune                     # dry-run prune report (writes nothing)
-npm run agents:prune -- --apply --older-than 30d
-npm run agents:leak-check                # staged scan for leaks/secrets/forbidden files (exit 1 on findings)
-npm run agents:leak-check -- --range     # branch vs base before public push/PR
+npm run agents:plan                   # validate + print waves, effort, ownership, status
+npm run agents:spawn -- <agent-id>    # gate + brief: SPAWN OK → spawn now; SPAWN BLOCKED exit 1
+npm run agents:learn -- <id> "<lesson>" # record a durable lesson at task completion
+npm run agents:leak-check -- --range  # leak scan before public push/PR
 ```
+
+Occasional: `agents:prune` (dry-run; `--apply` archives old state between waves), `agents:resume` (cold-start brief), `agents:context` (`--all` usage, `--assets` audit), `agents:setup` (install elsewhere).
 
 1. **Plan** — edit `project.ts` + agent definitions, run `npm run agents:plan` until `Roster validation: OK`.
 2. **Dispatch (script-gated)** — before every roster subagent spawn, run `npm run agents:spawn -- <agent-id>`. On exit 0 (`SPAWN OK`) spawn immediately with the printed brief — no agent pre-processing or repeated readiness check. On exit 1 (`SPAWN BLOCKED`) do not spawn; clear the printed blockers (or resume the stored session via `subagent({ sessionID })`). Hand each subagent the brief with explicit scope, ownership and verification, and record `sessionID`s in `.agents/state/status.json` and your checkpoint.
@@ -109,13 +104,11 @@ npm run agents:leak-check -- --range     # branch vs base before public push/PR
 Run between waves when no agents are active:
 
 ```bash
-node .agents/tools/agents-prune.mjs                              # dry-run (default)
-node .agents/tools/agents-prune.mjs --apply                      # prune completed state older than 30d
-node .agents/tools/agents-prune.mjs --reports --apply            # opt-in: archive old reports
-node .agents/tools/agents-prune.mjs --worktrees --apply --base main
-node .agents/tools/agents-prune.mjs --restore <archive-id> --apply
-node .agents/tools/agents-prune.mjs --purge-archive --apply --force --older-than 90d
+npm run agents:prune                        # dry-run (default, writes nothing)
+npm run agents:prune -- --apply             # archive completed state older than 30d
 ```
+
+Opt-in flags: `--reports`, `--worktrees --base main`, `--restore <archive-id> --apply`, `--purge-archive --apply --force --older-than 90d`, `--older-than 30d`, `--json`. (No `package.json`? Run the same flags with `node .agents/tools/agents-prune.mjs`.)
 
 - **Archives:** `.agents/state/archive/<UTC-timestamp>/manifest.json` records paths, sizes, sha256,
   reasons, removed sessions and the original `status.json` backup. Completed-agent checkpoints (or

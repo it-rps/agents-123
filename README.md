@@ -50,18 +50,13 @@ After setup:
 ## Daily commands
 
 ```bash
-npm run agents:plan                     # validate roster + print waves/ownership/status
-npm run agents:resume                   # cold-start briefs (add -- <id> for one agent)
-npm run agents:spawn -- <agent-id>      # pre-spawn gate: SPAWN OK + brief, or SPAWN BLOCKED
+npm run agents:plan                    # validate roster + print waves/ownership/status
+npm run agents:spawn -- <agent-id>     # pre-spawn gate: SPAWN OK → spawn with brief
 npm run agents:learn -- <id> "<lesson>" # append a timeless lesson
-npm run agents:context -- --all         # context-window usage
-npm run agents:context -- --assets      # offline asset-size audit
-npm run agents:prune                    # dry-run prune report
-npm run agents:prune -- --apply         # archive old completed state
-npm run agents:leak-check               # staged leak scan
-npm run agents:leak-check -- --range    # branch leak scan before public push/PR
-npm run agents:setup -- --target ../other --name "Other"
+npm run agents:leak-check -- --range   # leak scan before public push/PR
 ```
+
+Occasional: `agents:prune` (`-- --apply` archives old state), `agents:resume` (cold-start brief), `agents:context` (token usage, `--assets` audit), `agents:setup` (install elsewhere). Details below / `--help`.
 
 ## Effort, model & context
 
@@ -75,18 +70,12 @@ npm run agents:setup -- --target ../other --name "Other"
 ## Prune & leak check
 
 ```bash
-node .agents/tools/agents-prune.mjs --apply          # archive old completed checkpoints/sessions
-node .agents/tools/agents-prune.mjs --reports --apply
-node .agents/tools/agents-prune.mjs --worktrees --apply --base main
-node .agents/tools/agents-prune.mjs --restore <archive-id> --apply
-node .agents/tools/agents-prune.mjs --purge-archive --apply --force --older-than 90d
-node .agents/tools/agents-leak-check.mjs              # default --staged
-node .agents/tools/agents-leak-check.mjs --range
-node .agents/tools/agents-leak-check.mjs --all
-node .agents/tools/agents-leak-check.mjs --install-hooks
+npm run agents:prune -- --apply                 # archive old completed state
+npm run agents:leak-check                       # staged scan
+npm run agents:leak-check -- --range            # branch scan before public push/PR
 ```
 
-- **Prune** is dry-run by default and only between waves. `--apply` writes a manifest + sha256 archive under `.agents/state/archive/` and replaces checkpoints with restore stubs. Active/unknown state refuses with exit `2`. Memory, contracts, roster, skills, tools, docs, and git history are never touched. `--restore` refuses conflicting files/sessions unless `--force`.
+- **Prune** is dry-run by default and only between waves. `--apply` writes a manifest + sha256 archive under `.agents/state/archive/` and replaces checkpoints with restore stubs. Advanced flags: `--reports`, `--worktrees --base main`, `--restore <archive-id> --apply`, `--purge-archive --apply --force --older-than 90d`. Active/unknown state refuses with exit `2`. Memory, contracts, roster, skills, tools, docs, and git history are never touched. `--restore` refuses conflicting files/sessions unless `--force`.
 - **Leak check** scans for private terms, home paths, secrets/tokens, and sensitive files. Local config: `.agents/leak-guard.json` (git-ignored; example in `.agents/leak-guard.example.json`). Findings are redacted; exit `0` clean / `1` findings / `2` error. `--install-hooks` is opt-in (`pre-commit` + `pre-push`).
 - When running tools from this kit repo itself before installation, pass `--project .` (e.g. `node template/.agents/tools/agents-leak-check.mjs --project .`).
 
