@@ -37,9 +37,9 @@ npx --allow-git=all github:it-rps/agents-123 --target ../my-app --name "My App"
 From a local clone: `node subagents/setup.mjs --target ../my-app --name "My App"`.
 Global command after `npm link`: `agents-123-setup --target ../my-app`.
 
-Setup copies `.agents/` + `.opencode/`, adds `package.json` scripts and `.gitignore` entries, installs `tsx`, and runs `agents:plan`. It never edits your `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself.
+Setup copies `.agents/` + `.opencode/`, adds `package.json` scripts and `.gitignore` entries, installs `tsx`, and runs `agents:plan`. It never edits your `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself. To refresh an existing install without overwriting your custom roster/state, run `--upgrade`.
 
-Options: `--target <dir>`, `--name "<name>"`, `--force`, `--dry-run`, `--skip-install`, `--help`.
+Options: `--target <dir>`, `--name "<name>"`, `--force`, `--upgrade`, `--dry-run`, `--skip-install`, `--help`.
 
 After setup:
 
@@ -82,5 +82,8 @@ npm run agents:leak-check -- --range            # branch scan before public push
 ## OpenCode skill
 
 - Skill: `.opencode/skills/agents-123/SKILL.md` — send `123` or mention `@agents-123` to act as orchestrator for the whole session.
+- **Delegate-first:** `123` alone replies `Orchestrator ready — send the task.`. For a task the orchestrator runs `agents:plan` → `agents:spawn -- <id>`, then dispatches via `subagent({ agent: "general", ... })` (or the `.opencode/agents/<id>.md` id when present, e.g. `hr`) with the printed brief. It never reads/edits app code or implements work itself (direct edits only `.agents/contracts/**` + `.agents/state/**`).
+- **Token discipline:** both orchestrator and subagents use targeted `rg` + `read` offset/limit (≤ 200 lines), no `cat`/`sed`/`ls -R`/`grep -R` or whole large files, cap command output, minimal non-obvious comments only, terse ≤ 15-line reports, full evidence in checkpoints; at ≥ 40% context or after ~3 broad reads, checkpoint and delegate/handoff instead of compacting repeatedly.
 - Harness agents: `.opencode/agents/hr.md`, `research.md`, `fetch.md`.
+- Upgrading an older install: `node .agents/subagents/setup.mjs --target . --upgrade` adds missing scripts (`agents:spawn`) and refreshes engine/tools/skill while preserving custom roster/state.
 - More details: `.agents/README.md` (installed framework guide).

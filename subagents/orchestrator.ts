@@ -48,14 +48,16 @@ Commands:
   -h, --help            Show this help
 
 --spawn is deterministic and script-only: run it before every roster subagent spawn.
-Exit 0 with SPAWN OK means spawn immediately with the printed brief — do not
-delegate or repeat the readiness check. Non-zero SPAWN BLOCKED means do not spawn;
-clear the printed blockers (or resume the stored session) first.
+Exit 0 with SPAWN OK means spawn immediately via subagent() with the printed brief —
+never delegate or repeat the readiness check, and never do the work yourself.
+Non-zero SPAWN BLOCKED means do not spawn; clear the printed blockers (or resume
+the stored session via subagent({ sessionID })) first.
 Memory excerpts are lean by default to save tokens; disk files stay authoritative.
 Use --full only when an agent needs the longer memory tail. Token discipline:
-prefer targeted search + read offset/limit over whole files, cap long command
-output, batch independent calls, keep checkpoints terse, compact only at planned
-wave boundaries, and prune old completed state with agents:prune --apply.
+never use cat/sed/ls -R/grep -R or whole-file reads; prefer targeted rg + read
+offset/limit (<= 200 lines), cap long command output, batch independent calls,
+write comments only for non-obvious intent, keep checkpoints terse, compact only
+at planned wave boundaries, and prune old completed state with agents:prune --apply.
 Context threshold: warn at >= 40% of window.limit for every model size (e.g.
 400k on 1M, 204.8k on 512k, 102.4k on 256k); the <= 20k headroom guard is only
 a late safety net. Never use a fixed token threshold instead of the percentage.`;
@@ -384,6 +386,12 @@ export function renderPlan(state: OrchestrationState = loadState()): string {
   return lines.join("\n");
 }
 
+/** OpenCode agent id to pass to subagent() for a roster agent. */
+export function dispatchAgentId(agent: SubagentDefinition): string {
+  const profile = path.join(REPO_ROOT, ".opencode", "agents", `${agent.id}.md`);
+  return agent.id === "hr" || fs.existsSync(profile) ? agent.id : "general";
+}
+
 function renderAgentBrief(
   agent: SubagentDefinition,
   state: OrchestrationState,
@@ -404,6 +412,9 @@ function renderAgentBrief(
 
   const lines: string[] = [];
   lines.push(`=== Resume brief: ${agent.id} ===`);
+  lines.push(
+    `Role:           You are the ${agent.name} (${agent.id}) roster subagent for ${project.name}. Execute only this scope, follow the hard rules below, and reply terse (<= 15 lines).`,
+  );
   lines.push(`Agent:          ${agent.name} (${agent.id})`);
   lines.push(`Wave:           ${agent.wave}`);
   lines.push(`Status:         ${status}`);
@@ -473,7 +484,7 @@ function renderAgentBrief(
     );
   }
   lines.push(
-    `  b. New session: read AGENTS.md, only the needed section of ${project.contractFile}, your definition .agents/subagents/${agent.id}.ts, ${project.stateFile}, your checkpoint ${checkpoint}, and your memory ${agentMemoryPath}; prefer targeted search + \`read\` with offset/limit over whole files; inspect existing files before editing. If a needed capability has no suitable agent/owner, report the gap to the orchestrator — the hr agent (.opencode/agents/hr.md) sources/creates it; never edit agent definitions or config yourself.`,
+    `  b. New session: read AGENTS.md, only the needed section of ${project.contractFile}, your definition .agents/subagents/${agent.id}.ts, ${project.stateFile}, your checkpoint ${checkpoint}, and your memory ${agentMemoryPath}; use targeted \`rg\` + \`read\` with offset/limit (<= 200 lines per read), never \`cat\`/\`sed\`/\`ls -R\`/\`grep -R\` or whole large files; inspect existing files before editing. If a needed capability has no suitable agent/owner, report the gap to the orchestrator — the hr agent (.opencode/agents/hr.md) sources/creates it; never edit agent definitions or config yourself.`,
   );
   lines.push(
     "  c. Continue from the checkpoint's Next steps; do not redo work already verified in the checkpoint.",
@@ -487,13 +498,16 @@ function renderAgentBrief(
   lines.push("  f. Helper policy (applies to EVERY subagent):");
   for (const policyLine of HELPER_POLICY) lines.push(`     - ${policyLine}`);
   lines.push(
-    `  g. Write full evidence (exact commands + results) and next steps to your checkpoint; return a terse final reply (files, gates, deviations, blockers ≤ ~15 lines). At task completion, record durable timeless lessons with \`npm run agents:learn -- ${agent.id} "<lesson>"\` (append-only, no secrets).`,
+    `  g. Write full evidence (exact commands + results) and next steps to your checkpoint; return a terse final reply (files, gates, deviations, blockers <= 15 lines). Write code comments/docstrings only when they explain non-obvious intent — no boilerplate headers, narrating comments or unrelated reformatting. At task completion, record durable timeless lessons with \`npm run agents:learn -- ${agent.id} "<lesson>"\` (append-only, no secrets).`,
   );
   lines.push(
     `  h. Context check: run \`npm run agents:context\` at task start, wave boundaries, and before big reads/long gates (not every step). At >= 40% of window.limit for every model size (e.g. 400k on 1M, 204.8k on 512k, 102.4k on 256k): update your checkpoint (${checkpoint}) immediately and delegate/split remaining work to helpers or a fresh session. A <= 20k headroom-to-compaction warning is only a late safety net and never replaces the 40% rule. Compact only at planned wave boundaries — not mid-task from loading big outputs.`,
   );
   lines.push(
-    "  i. Token discipline: prefer targeted search (`rg`) + `read` with offset/limit over whole files; pipe long command/test output through `head`/`tail`; batch independent tool calls; never paste large files/logs/diffs into prompts or briefs — record facts by path/hash/exact command plus a short excerpt; treat checkpoints as external memory; do not re-read unchanged files or re-run unchanged gates.",
+    "  i. Token discipline: prefer targeted search (`rg`) + `read` with offset/limit over whole files; pipe long command/test output through `head`/`tail` and log long output under .agents/reports/logs/; batch independent tool calls; never paste large files/logs/diffs into prompts or briefs — record facts by path/hash/exact command plus a short excerpt; treat checkpoints as external memory; do not re-read unchanged files or re-run unchanged gates.",
+  );
+  lines.push(
+    "  j. Hard read budget: do not explore speculatively; stop reading once you can act. If a task needs a multi-file audit or more than ~3 broad reads, spawn an explore/general helper with a narrow brief first. If the next read could cross 40% context, checkpoint and hand off/split instead of loading it; never allow repeated compactions in one task.",
   );
   return lines.join("\n");
 }
@@ -597,9 +611,13 @@ function main(): void {
       process.exitCode = 1;
       return;
     }
+    const dispatchAgent = dispatchAgentId(agent);
     console.log(`SPAWN OK — ${requested} (wave ${agent.wave})`);
     console.log(
-      "Spawn now with the brief below (use the orchestrator's model; record the sessionID in state and your checkpoint). No further readiness check is needed.",
+      `Dispatch now: subagent({ agent: "${dispatchAgent}", description: "${requested}: <short task>", prompt: "<brief below>\\n\\nTASK: <user request>" })`,
+    );
+    console.log(
+      "Spawn immediately with the brief below (use the orchestrator's model; record the sessionID in state and your checkpoint). Never do the roster work yourself and never delegate this check. No further readiness check is needed.",
     );
     console.log("");
     console.log(renderAgentBrief(agent, state, { full }));

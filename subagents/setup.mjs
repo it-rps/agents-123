@@ -4,7 +4,7 @@
  *
  * Usage:
  *   npx github:it-rps/agents-123                                (run inside the target project)
- *   node .agents/subagents/setup.mjs [--target <dir>] [--name "<Project Name>"] [--force] [--dry-run] [--skip-install]
+ *   node .agents/subagents/setup.mjs [--target <dir>] [--name "<Project Name>"] [--force] [--upgrade] [--dry-run] [--skip-install]
  *   node subagents/setup.mjs --target ../new-project            (standalone agents-123 layout)
  *
  * `--target` defaults to the current working directory. When the target has a
@@ -49,6 +49,18 @@ const GITIGNORE_ENTRIES = [
 const TEXT_EXTENSIONS = new Set([".ts", ".mjs", ".js", ".md", ".json", ".txt", ".yml", ".yaml"]);
 const PLACEHOLDER = "{{PROJECT_NAME}}";
 const LEGACY_SKILL_REL = `.opencode/skills/${["subagent", "orchestrator"].join("-")}`;
+// --upgrade refreshes kit-owned files but never overwrites project-owned ones.
+const PROJECT_OWNED_FILES = new Set([
+  ".agents/subagents/project.ts",
+  ".agents/subagents/lead-writer.ts",
+  ".agents/subagents/qa-verifier.ts",
+  ".agents/subagents/hr.ts",
+  ".agents/memory/project-profile.md",
+  ".agents/state/status.json",
+  ".opencode/agents/hr.md",
+  ".opencode/agents/research.md",
+  ".opencode/agents/fetch.md",
+]);
 
 const USAGE = `Usage: npx github:it-rps/agents-123 [options]
        node .agents/subagents/setup.mjs [--target <dir>] [options]
@@ -60,6 +72,7 @@ Options:
   --target <dir>        Target project directory (default: current directory)
   --name "<name>"       Project name shown in plan/brief headers (default: target folder name)
   --force               Overwrite existing files (existing package.json scripts/.gitignore lines are never clobbered)
+  --upgrade             Refresh kit-owned engine/tools/skill/docs; preserve custom roster, profile, state and checkpoints
   --dry-run             List what would happen without writing or installing anything
   --skip-install        Do not install tsx as a devDependency when it is missing
   -h, --help            Show this help
@@ -81,12 +94,13 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const opts = { target: undefined, name: undefined, force: false, dryRun: false, skipInstall: false, help: false };
+  const opts = { target: undefined, name: undefined, force: false, upgrade: false, dryRun: false, skipInstall: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--") continue;
     if (arg === "--help" || arg === "-h") opts.help = true;
     else if (arg === "--force") opts.force = true;
+    else if (arg === "--upgrade") opts.upgrade = true;
     else if (arg === "--dry-run") opts.dryRun = true;
     else if (arg === "--skip-install" || arg === "--no-install") opts.skipInstall = true;
     else if (arg === "--target") {
@@ -310,11 +324,14 @@ function main() {
     else fs.mkdirSync(target, { recursive: true });
   }
   const projectName = (opts.name ?? path.basename(target)).replace(/\s+/g, " ").trim() || "Project";
+  const existingInstall = opts.upgrade && fs.existsSync(path.join(target, ".agents"));
   const templateDir = resolveTemplateDir();
   if (!templateDir) fail("could not locate starter templates (looked for ../templates/starter and ../template relative to setup.mjs)");
 
   console.log(`agents-123 setup → ${target}`);
-  console.log(`Project: ${projectName}${opts.dryRun ? " (dry-run)" : ""}${opts.force ? " (force)" : ""}`);
+  console.log(
+    `Project: ${projectName}${opts.dryRun ? " (dry-run)" : ""}${opts.force ? " (force)" : ""}${opts.upgrade ? " (upgrade)" : ""}`,
+  );
   console.log("");
 
   const summary = { created: [], overwritten: [], skipped: [], patched: [] };
@@ -336,9 +353,17 @@ function main() {
       log(`skip    ${rel} (unchanged)`);
       return;
     }
-    if (exists && !opts.force) {
-      summary.skipped.push(`${rel} (exists)`);
-      log(`skip    ${rel} (exists; use --force to overwrite)`);
+    const projectOwned = PROJECT_OWNED_FILES.has(rel);
+    if (!exists && opts.upgrade && existingInstall && projectOwned) {
+      summary.skipped.push(`${rel} (project-owned; not created by --upgrade)`);
+      log(`skip    ${rel} (project-owned; not created by --upgrade)`);
+      return;
+    }
+    const canOverwrite = opts.force || (opts.upgrade && !projectOwned);
+    if (exists && !canOverwrite) {
+      const reason = opts.upgrade && projectOwned ? "project-owned; preserved by --upgrade" : "exists; use --force to overwrite";
+      summary.skipped.push(`${rel} (${opts.upgrade && projectOwned ? "project-owned" : "exists"})`);
+      log(`skip    ${rel} (${reason})`);
       return;
     }
     if (opts.dryRun) {
@@ -407,6 +432,9 @@ function main() {
   console.log(`  skipped:   ${summary.skipped.length}`);
   console.log(`  patched:   ${summary.patched.length}`);
   if (summary.patched.length > 0) console.log(`  patched details: ${summary.patched.join("; ")}`);
+  if (opts.upgrade) {
+    console.log("Note: AGENTS.md was not changed. If you pasted an older .agents/AGENTS.snippet.md, merge the refreshed snippet into AGENTS.md.");
+  }
   console.log("");
 
   const tsxBin = tsxBinPath(target);
