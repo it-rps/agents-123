@@ -1,12 +1,12 @@
 # agents-123
 
-Portable, zero-dependency subagent orchestration kit for OpenCode projects.
+Portable, zero-dependency subagent orchestration kit for OpenCode and Hermes projects.
 Drop it into any repo to get:
 
 - **Roster as code** — `.agents/subagents/project.ts` + one `defineSubagent` file per agent, validated by `npm run agents:plan`.
 - **Waves + ownership** — exclusive write paths, dependencies, and exit gates between waves.
-- **Pre-spawn gate** — `npm run agents:spawn -- <id>` checks the orchestrator roster/deps/state and prints `SPAWN OK` + the brief (or `SPAWN BLOCKED`); on OK, spawn immediately.
-- **Helpers** — any subagent may spawn bounded helper subagents with narrow briefs and non-overlapping edit scope.
+- **Pre-spawn gate** — `npm run agents:spawn -- <id>` checks the orchestrator roster/deps/state and prints `SPAWN OK` + the brief (or `SPAWN BLOCKED`); for Hermes use `npm run agents:spawn -- --harness hermes <id>`; on `SPAWN OK`, spawn immediately via the active harness.
+- **Helpers** — OpenCode agents may spawn bounded helpers with narrow briefs and non-overlapping edit scope; Hermes children are leaves and request additional work from the top-level orchestrator.
 - **Checkpoints + resume** — durable progress in `.agents/state/`, cold-start briefs via `npm run agents:resume [-- <id>]`.
 - **Self-learning memory** — shared profile + append-only per-agent lessons via `npm run agents:learn -- <id> "<lesson>"`.
 - **Project pruning** — `npm run agents:prune` (dry-run default; `--apply` archives old completed state).
@@ -17,7 +17,7 @@ Drop it into any repo to get:
 
 - Node.js **>= 20**
 - `tsx` in the target project (setup installs it automatically; skip with `--skip-install`)
-- Optional: OpenCode for harness agents and the `agents-123` skill
+- Optional: OpenCode for custom harness agents. Hermes uses the included project skill and native `delegate_task`.
 
 ## Quickstart
 
@@ -37,7 +37,7 @@ npx --allow-git=all github:it-rps/agents-123 --target ../my-app --name "My App"
 From a local clone: `node subagents/setup.mjs --target ../my-app --name "My App"`.
 Global command after `npm link`: `agents-123-setup --target ../my-app`.
 
-Setup copies `.agents/` + `.opencode/`, adds `package.json` scripts and `.gitignore` entries, installs `tsx`, and runs `agents:plan`. It never edits your `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself. To refresh an existing install without overwriting your custom roster/state, run `--upgrade`.
+Setup copies `.agents/`, the optional `.opencode/` integration, and `.hermes/skills/agents-123/`; adds `package.json` scripts and `.gitignore` entries; installs `tsx`; and runs `agents:plan`. It never edits your `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself. To refresh an existing install without overwriting your custom roster/state, run `--upgrade`.
 
 Options: `--target <dir>`, `--name "<name>"`, `--force`, `--upgrade`, `--dry-run`, `--skip-install`, `--help`.
 
@@ -46,6 +46,7 @@ After setup:
 1. Paste `.agents/AGENTS.snippet.md` into `AGENTS.md`.
 2. Edit `.agents/subagents/project.ts` and `.agents/memory/project-profile.md`.
 3. Run `npm run agents:plan` → `Roster validation: OK`.
+4. In Hermes, start a session from this repo and trigger `123` or `@agents-123`; the project skill is discovered automatically.
 
 ## Daily commands
 
@@ -61,8 +62,8 @@ Occasional: `agents:prune` (`-- --apply` archives old state), `agents:resume` (c
 ## Effort, model & context
 
 - **Effort allocation:** set optional `effort: "low" | "medium" | "high"` per agent. **low** = read-only exploration, mechanical edits, formatting; **medium** = bounded implementation/tests/docs against the frozen contract; **high** = ambiguous/cross-cutting design, security/correctness-critical work, tricky debugging or integration review. The orchestrator may adjust effort per task and records it in each dispatch brief (`agents:plan` / `agents:resume` show the suggested default).
-- **Model metadata:** standard policy is that every subagent shares the same model as the orchestrator — leave optional `model` unset so it inherits the orchestrator model (`Model: unset — inherits orchestrator model`); vary only `effort` because effort is the differentiation lever. `model` is advisory documentation only: the engine never dispatches a model, the harness must pass the actual model. Set `model` only for an explicit, deliberate override and record it in the dispatch brief.
-- **Helpers:** any subagent (roster specialist or lead writer) may spawn bounded helper subagents (`agent: "general"`) when it keeps its context lean; helpers never spawn further subagents, never edit the same file concurrently, and extend the parent's exclusive ownership. Resume briefs inject this policy via `HELPER_POLICY`.
+- **Model metadata:** standard policy is that every subagent shares the same model as the orchestrator — leave optional `model` unset so it inherits the orchestrator model (`Model: unset — inherits orchestrator model`); vary only `effort` because effort is the differentiation lever. `model` is advisory documentation only: the engine never dispatches a model, the harness must pass the actual model. Set `model` only for an explicit, deliberate override and record it in the dispatch brief. Hermes uses its configured delegation route; do not pass model/effort parameters the native tool does not expose.
+- **Helpers:** OpenCode roster agents may spawn bounded helper subagents (`agent: "general"`) when it keeps their context lean; helpers never spawn further subagents, never edit the same file concurrently, and extend the parent's exclusive ownership. In Hermes, child agents are leaves and report splits to the top-level orchestrator. Resume briefs inject the harness-specific policy.
 - **Context & tokens:** check `npm run agents:context` at task start, wave boundaries, and before big reads/gates. Warn at **>= 40% of `window.limit` for every model size** (1M → 400k, 512k → 204.8k, 256k → 102.4k), never a fixed token count; the `<= 20k` headroom check is only a late safety net. On warning: update the checkpoint, split or hand off work. Keep briefs narrow, cap shell output, prefer targeted reads, and keep checkpoints as external memory.
 - Resume briefs embed lean memory excerpts by default (20 lines / 2000 chars); add `--full` for 40 lines / 4000 chars.
 - Offline audit: `npm run agents:context -- --assets` (warns for contract > 40KB, checkpoint > 20KB, memory > 8KB, report > 50KB, status > 32KB).
@@ -79,11 +80,10 @@ npm run agents:leak-check -- --range            # branch scan before public push
 - **Leak check** scans for private terms, home paths, secrets/tokens, and sensitive files. Local config: `.agents/leak-guard.json` (git-ignored; example in `.agents/leak-guard.example.json`). Findings are redacted; exit `0` clean / `1` findings / `2` error. `--install-hooks` is opt-in (`pre-commit` + `pre-push`).
 - When running tools from this kit repo itself before installation, pass `--project .` (e.g. `node template/.agents/tools/agents-leak-check.mjs --project .`).
 
-## OpenCode skill
+## Hermes and OpenCode integrations
 
-- Skill: `.opencode/skills/agents-123/SKILL.md` — send `123` or mention `@agents-123` to act as orchestrator for the whole session.
-- **Delegate-first:** `123` alone replies `Orchestrator ready — send the task.`. For a task the orchestrator runs `agents:plan` → `agents:spawn -- <id>`, then dispatches via `subagent({ agent: "general", ... })` (or the `.opencode/agents/<id>.md` id when present, e.g. `hr`) with the printed brief. It never reads/edits app code or implements work itself (direct edits only `.agents/contracts/**` + `.agents/state/**`).
-- **Token discipline:** both orchestrator and subagents use targeted `rg` + `read` offset/limit (≤ 200 lines), no `cat`/`sed`/`ls -R`/`grep -R` or whole large files, cap command output, minimal non-obvious comments only, terse ≤ 15-line reports, full evidence in checkpoints; at ≥ 40% context or after ~3 broad reads, checkpoint and delegate/handoff instead of compacting repeatedly.
-- Harness agents: `.opencode/agents/hr.md`, `research.md`, `fetch.md`.
-- Upgrading an older install: `node .agents/subagents/setup.mjs --target . --upgrade` adds missing scripts (`agents:spawn`) and refreshes engine/tools/skill while preserving custom roster/state.
+- **Hermes:** `.hermes/skills/agents-123/SKILL.md` is a repo-local project skill and is discovered when Hermes starts inside the project. Trigger `123` or `@agents-123` to activate the orchestrator. It runs `agents:plan` → `agents:spawn -- --harness hermes <id>`, then dispatches the printed brief through Hermes' native `delegate_task` tool. Children get a fresh context, so pass the complete brief and explicit task; dispatch one roster agent per call and store its sole returned `subagent_ids[0]` as `subagentID` for recovery. No OpenCode install is required.
+- **OpenCode:** `.opencode/skills/agents-123/SKILL.md` and `.opencode/agents/{hr,research,fetch}.md` remain available. Its dispatch uses `subagent({ agent: "general", ... })` (or a matching OpenCode agent profile).
+- Both harnesses share the `.agents/` roster, waves, ownership checks, checkpoints, state, and CLI tools. OpenCode remains the default for `agents:spawn`; add `--harness hermes` for Hermes-specific briefs.
+- Upgrading an older install: `node .agents/subagents/setup.mjs --target . --upgrade` adds missing scripts and refreshes the engine/tools/skills while preserving custom roster/state.
 - More details: `.agents/README.md` (installed framework guide).

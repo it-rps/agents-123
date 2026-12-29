@@ -6,7 +6,7 @@ export const hr = defineSubagent({
   wave: 2,
   effort: "medium",
   summary:
-    "Audits existing agents (roster + .opencode/agents/ + built-ins), recommends an existing fit or creates the leanest least-privilege specialist (harness .opencode/agents/<id>.md or roster .agents/subagents/<id>.ts), validates discovery/roster, and returns a terse dispatch brief; never implements app work.",
+    "Audits the roster and installed harness integrations, recommends an existing role or creates the leanest least-privilege roster specialist (`.agents/subagents/<id>.ts`). OpenCode may also use `.opencode/agents/<id>.md` profiles; Hermes dispatches role briefs through native `delegate_task`. Validates roster/discovery and returns a terse dispatch brief; never implements app work.",
   owns: [
     ".opencode/agents/**",
     ".agents/subagents/**",

@@ -12,16 +12,17 @@ export type AgentId = "orchestrator" | string;
 
 export type AgentStatus = "pending" | "running" | "completed" | "blocked";
 
-/** Operational state of the OpenCode child session bound to a subagent. */
+/** Operational state and child-run handles for one roster subagent. */
 export type AgentSessionState = "active" | "quota_blocked" | "completed" | "lost";
 
 /**
- * Persisted memory for one subagent: which child session owns the work and
- * where its durable checkpoint lives. All fields are optional so partial
+ * Persisted handles and checkpoint for one roster subagent. OpenCode uses
+ * `sessionID`; Hermes uses its `subagentID`. All fields stay optional so older
  * hand-written records in `.agents/state/status.json` remain valid.
  */
 export interface AgentSessionRecord {
   readonly sessionID?: string;
+  readonly subagentID?: string;
   readonly state?: AgentSessionState;
   readonly checkpoint?: string;
   readonly updatedAt?: string;
@@ -53,6 +54,12 @@ export const HELPER_POLICY = [
   'Every helper brief states narrow scope (read vs edit paths), exact deliverable, report format, do-not-touch paths, and "no subagents". Helper edits extend the parent\'s exclusive ownership with no overlap; never two helpers on one file concurrently; the parent integrates, verifies and records helper sessionIDs/notes in its checkpoint/report. Skip helpers for one-line edits.',
   'Read budget: no cat/sed/ls -R/grep -R or whole large files; use targeted rg + read offset/limit (<= 200 lines/read), cap command output, batch independent calls, stop reading once you can act. If a task needs > ~3 broad reads or a multi-file audit, delegate to a helper first; write comments only for non-obvious intent.',
   'Compactness: full evidence goes to the checkpoint, replies stay terse (<= 15 lines); checkpoint before long gates and at context thresholds (>= 40% of window.limit for every model size or <= 20k headroom; never a fixed token count). At >= 40% checkpoint and split/handoff; never allow repeated compactions in one task.',
+] as const;
+
+/** Hermes child runs are leaf tasks in this adapter; only the parent dispatches. */
+export const HERMES_HELPER_POLICY = [
+  'Do not spawn descendants from this Hermes child; delegate_task may be disabled for leaf children and this workflow keeps dispatch ownership with the top-level orchestrator.',
+  'If the assignment is too broad, checkpoint completed work and report a narrow split proposal to the orchestrator; do not widen ownership or start another child.',
 ] as const;
 
 export function isAgentSessionState(value: unknown): value is AgentSessionState {

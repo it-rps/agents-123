@@ -6,6 +6,7 @@ import {
   CHECKPOINT_DIR,
   EFFORT_LEVELS,
   HELPER_POLICY,
+  HERMES_HELPER_POLICY,
   MEMORY_DIR,
   PROJECT_PROFILE_FILE,
   checkpointFileFor,
@@ -35,8 +36,9 @@ const MEMORY_LEAN_MAX_LINES = 20;
 const MEMORY_LEAN_MAX_CHARS = 2000;
 const MEMORY_FULL_MAX_LINES = 40;
 const MEMORY_FULL_MAX_CHARS = 4000;
+type Harness = "opencode" | "hermes";
 
-const USAGE = `Usage: tsx .agents/subagents/orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--full]
+const USAGE = `Usage: tsx .agents/subagents/orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes] [--full]
 
 Commands:
   (no args)             Validate roster + print plan, waves, ownership map, status
@@ -44,14 +46,16 @@ Commands:
                         (lean default caps: ${MEMORY_LEAN_MAX_LINES} lines / ${MEMORY_LEAN_MAX_CHARS} chars per memory file)
   --spawn <agentId>     Read-only pre-spawn gate: validate roster + dependencies + state,
                         then print SPAWN OK + the ready brief (SPAWN BLOCKED exits 1)
+  --harness <name>      Dispatch instructions for opencode (default) or hermes
   --full                With --resume/--spawn: use full memory caps (${MEMORY_FULL_MAX_LINES} lines / ${MEMORY_FULL_MAX_CHARS} chars)
   -h, --help            Show this help
 
 --spawn is deterministic and script-only: run it before every roster subagent spawn.
-Exit 0 with SPAWN OK means spawn immediately via subagent() with the printed brief —
-never delegate or repeat the readiness check, and never do the work yourself.
-Non-zero SPAWN BLOCKED means do not spawn; clear the printed blockers (or resume
-the stored session via subagent({ sessionID })) first.
+With the default OpenCode harness, SPAWN OK means spawn immediately via subagent().
+With --harness hermes, use delegate_task with the complete printed brief in context.
+Never delegate or repeat the readiness check, and never do the work yourself.
+Non-zero SPAWN BLOCKED means do not spawn; inspect the stored child/session handle,
+then resume or steer it using the selected harness before starting duplicate work.
 Memory excerpts are lean by default to save tokens; disk files stay authoritative.
 Use --full only when an agent needs the longer memory tail. Token discipline:
 never use cat/sed/ls -R/grep -R or whole-file reads; prefer targeted rg + read
@@ -189,8 +193,9 @@ export function defaultState(): OrchestrationState {
 function parseSessionRecord(value: unknown): AgentSessionRecord | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
-  const { sessionID, state, checkpoint, updatedAt, note } = raw;
+  const { sessionID, subagentID, state, checkpoint, updatedAt, note } = raw;
   if (sessionID !== undefined && typeof sessionID !== "string") return undefined;
+  if (subagentID !== undefined && typeof subagentID !== "string") return undefined;
   if (state !== undefined && !isAgentSessionState(state)) return undefined;
   if (checkpoint !== undefined && typeof checkpoint !== "string") return undefined;
   if (updatedAt !== undefined && typeof updatedAt !== "string") return undefined;
@@ -198,12 +203,14 @@ function parseSessionRecord(value: unknown): AgentSessionRecord | undefined {
 
   const record: {
     sessionID?: string;
+    subagentID?: string;
     state?: AgentSessionRecord["state"];
     checkpoint?: string;
     updatedAt?: string;
     note?: string;
   } = {};
   if (sessionID !== undefined) record.sessionID = sessionID;
+  if (subagentID !== undefined) record.subagentID = subagentID;
   if (state !== undefined) record.state = state;
   if (checkpoint !== undefined) record.checkpoint = checkpoint;
   if (updatedAt !== undefined) record.updatedAt = updatedAt;
@@ -257,27 +264,31 @@ export function runnableSubagents(
 export function spawnIssues(
   agent: SubagentDefinition,
   state: OrchestrationState,
+  harness: Harness = "opencode",
 ): string[] {
   const issues: string[] = [];
   const status = state.agents[agent.id] ?? "pending";
   const session = state.sessions?.[agent.id];
-  const sessionHint = session?.sessionID ? ` (sessionID ${session.sessionID})` : "";
+  const handleHint = harness === "hermes"
+    ? session?.subagentID ? ` (subagent_id ${session.subagentID})` : ""
+    : session?.sessionID ? ` (sessionID ${session.sessionID})` : "";
+  const resumeGuidance = harness === "hermes"
+    ? "inspect delegate_task(action=\"list\"), then steer a running child or continue a finished/resumable child instead of duplicating it"
+    : "resume the stored session via subagent({ sessionID }) instead of spawning a new one";
 
   if (status === "completed") {
     issues.push(
-      `${agent.id} is already completed${sessionHint} — do not spawn again; reset status to pending only for explicitly new work`,
+      `${agent.id} is already completed${handleHint} — do not spawn again; reset status to pending only for explicitly new work`,
     );
   } else if (status === "running") {
-    issues.push(
-      `${agent.id} is already running${sessionHint} — resume the stored session via subagent({ sessionID }) instead of spawning a new one`,
-    );
+    issues.push(`${agent.id} is already running${handleHint} — ${resumeGuidance}`);
   } else if (status === "blocked") {
     issues.push(
-      `${agent.id} is blocked${sessionHint} — resume the stored session, or reset status to pending before spawning`,
+      `${agent.id} is blocked${handleHint} — ${resumeGuidance}, or reset status to pending before spawning`,
     );
   } else if (session?.state === "active" || session?.state === "quota_blocked") {
     issues.push(
-      `${agent.id} has a stored session in state ${session.state}${sessionHint} — resume it via subagent({ sessionID }) instead of spawning a new one`,
+      `${agent.id} has a stored child in state ${session.state}${handleHint} — ${resumeGuidance}`,
     );
   }
 
@@ -365,9 +376,10 @@ export function renderPlan(state: OrchestrationState = loadState()): string {
       );
       const session = state.sessions?.[agent.id];
       const sessionID = session?.sessionID ?? "-";
+      const subagentID = session?.subagentID ?? "-";
       const sessionState = session?.state ? ` [${session.state}]` : "";
       const checkpoint = session?.checkpoint ?? checkpointFileFor(agent.id);
-      lines.push(`      memory: sessionID ${sessionID}${sessionState} | checkpoint ${checkpoint}`);
+      lines.push(`      memory: sessionID ${sessionID}${sessionState} | Hermes subagent_id ${subagentID} | checkpoint ${checkpoint}`);
     }
     lines.push(`  Exit gate: ${plan.exitGate}`);
     lines.push("");
@@ -395,9 +407,10 @@ export function dispatchAgentId(agent: SubagentDefinition): string {
 function renderAgentBrief(
   agent: SubagentDefinition,
   state: OrchestrationState,
-  options: { readonly full?: boolean } = {},
+  options: { readonly full?: boolean; readonly harness?: Harness } = {},
 ): string {
   const full = options.full === true;
+  const harness = options.harness ?? "opencode";
   const memoryCaps = full
     ? { maxLines: MEMORY_FULL_MAX_LINES, maxChars: MEMORY_FULL_MAX_CHARS }
     : { maxLines: MEMORY_LEAN_MAX_LINES, maxChars: MEMORY_LEAN_MAX_CHARS };
@@ -405,10 +418,11 @@ function renderAgentBrief(
   const status = state.agents[agent.id] ?? "pending";
   const checkpoint = session?.checkpoint ?? checkpointFileFor(agent.id);
   const sessionID = session?.sessionID;
+  const subagentID = session?.subagentID;
   const sessionState = session?.state ? ` [${session.state}]` : "";
-  const sessionLine = sessionID
-    ? `${sessionID}${sessionState}`
-    : `none recorded${sessionState}`;
+  const sessionLine = harness === "hermes"
+    ? subagentID ? `${subagentID}${sessionState}` : `none recorded${sessionState}`
+    : sessionID ? `${sessionID}${sessionState}` : `none recorded${sessionState}`;
 
   const lines: string[] = [];
   lines.push(`=== Resume brief: ${agent.id} ===`);
@@ -427,12 +441,14 @@ function renderAgentBrief(
   );
   lines.push(
     `Model:          ${
-      agent.model
-        ? `${agent.model} — explicit override (standard: use the orchestrator's model for all subagents)`
-        : "unset — inherits orchestrator model (standard: every subagent shares the orchestrator model; effort is the differentiation lever)"
+      harness === "hermes"
+        ? `${agent.model ?? "unset"} — advisory only; Hermes uses its configured delegation route`
+        : agent.model
+          ? `${agent.model} — explicit override (standard: use the orchestrator's model for all subagents)`
+          : "unset — inherits orchestrator model (standard: every subagent shares the orchestrator model; effort is the differentiation lever)"
     }`,
   );
-  lines.push(`Stored session: ${sessionLine}`);
+  lines.push(harness === "hermes" ? `Stored Hermes subagent_id: ${sessionLine}` : `Stored session: ${sessionLine}`);
   lines.push(`Checkpoint:     ${checkpoint}`);
   if (session?.updatedAt) lines.push(`Session update: ${session.updatedAt}`);
   if (session?.note) lines.push(`Session note:   ${session.note}`);
@@ -474,6 +490,36 @@ function renderAgentBrief(
 
   lines.push("");
   lines.push("Resume instructions:");
+  if (harness === "hermes") {
+    if (subagentID) {
+      lines.push(`  a. Existing child: inspect delegate_task(action="list") for ${subagentID}; steer it if running or continue it if finished/resumable. Do not duplicate its ownership with a fresh child.`);
+    } else {
+      lines.push(`  a. No Hermes subagent_id is stored for ${agent.id}; check delegate_task(action="list") for an existing child before deciding whether a fresh gated dispatch is needed.`);
+    }
+    lines.push(
+      `  b. New child context: Hermes children start fresh. Include this complete brief, the explicit user task, the relevant contract section, and any needed evidence in delegate_task's context; do not rely on parent history.`,
+    );
+    lines.push(
+      `  c. Read AGENTS.md, only the needed section of ${project.contractFile}, your definition .agents/subagents/${agent.id}.ts, ${project.stateFile}, checkpoint ${checkpoint}, and memory ${agentMemoryPath}; use targeted search_files + read_file with offset/limit (<= 200 lines per read), never whole large files; inspect existing files before editing. If no owner/capability fits, report the gap to the orchestrator; never edit roster/config yourself.`,
+    );
+    lines.push(`  d. Continue from the checkpoint's Next steps and update ${checkpoint} after milestones, before long gates, and when blocked.`);
+    lines.push(`  e. Before acting after a restart/compaction, re-read ${project.stateFile} and ${checkpoint}; disk state is authoritative.`);
+    lines.push("  f. Hermes helper policy (applies to this child):");
+    for (const policyLine of HERMES_HELPER_POLICY) lines.push(`     - ${policyLine}`);
+    lines.push(
+      `  g. Write full evidence and next steps to your checkpoint; return a terse final reply (files, gates, deviations, blockers <= 15 lines). Record durable lessons with \`npm run agents:learn -- ${agent.id} "<lesson>"\` only when appropriate; no secrets.`,
+    );
+    lines.push(
+      `  h. At >= 40% of window.limit, checkpoint immediately and report a split/handoff to the orchestrator instead of delegating further. Run \`npm run agents:context\` only where the project environment supports it.`,
+    );
+    lines.push(
+      "  i. Token discipline: use search_files + read_file, cap terminal output, avoid repeated reads, and put concise evidence in checkpoints rather than large prompts/logs.",
+    );
+    lines.push(
+      "  j. Do not spawn another child. If the assigned scope exceeds this roster slice, finish safe bounded work, checkpoint, and return a specific split proposal to the orchestrator.",
+    );
+    return lines.join("\n");
+  }
   if (sessionID) {
     lines.push(
       `  a. Resume first: stored sessionID "${sessionID}" — reuse it via subagent({ sessionID }) if that session still exists (keeps context; cheapest). Start a new session only if resume fails.`,
@@ -520,7 +566,7 @@ function renderAgentBrief(
 export function renderResumeBrief(
   state: OrchestrationState = loadState(),
   agentId?: SubagentId,
-  options: { readonly full?: boolean } = {},
+  options: { readonly full?: boolean; readonly harness?: Harness } = {},
 ): string {
   if (agentId) return renderAgentBrief(getSubagent(agentId), state, options);
   const caps = options.full
@@ -542,7 +588,31 @@ function isSubagentId(value: string): value is SubagentId {
 function main(): void {
   const rawArgs = process.argv.slice(2).filter((arg) => arg !== "--");
   const full = rawArgs.includes("--full");
-  const args = rawArgs.filter((arg) => arg !== "--full");
+  const args: string[] = [];
+  let harness: Harness = "opencode";
+  let sawHarness = false;
+  for (let index = 0; index < rawArgs.length; index += 1) {
+    const arg = rawArgs[index];
+    if (arg === "--full") continue;
+    if (arg === "--harness" || arg?.startsWith("--harness=")) {
+      if (sawHarness) {
+        console.error("--harness may be specified only once");
+        process.exitCode = 1;
+        return;
+      }
+      sawHarness = true;
+      const value = arg === "--harness" ? rawArgs[index + 1] : arg.slice("--harness=".length);
+      if (arg === "--harness") index += 1;
+      if (value !== "opencode" && value !== "hermes") {
+        console.error("--harness must be either opencode or hermes");
+        process.exitCode = 1;
+        return;
+      }
+      harness = value;
+      continue;
+    }
+    if (arg !== undefined) args.push(arg);
+  }
 
   if (args.includes("--help") || args.includes("-h")) {
     console.log(USAGE);
@@ -551,7 +621,7 @@ function main(): void {
   const issues = validateRoster();
 
   if (args.includes("--resume") && args.includes("--spawn")) {
-    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--full]");
+    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes] [--full]");
     process.exitCode = 1;
     return;
   }
@@ -577,7 +647,7 @@ function main(): void {
       return;
     }
     const state = loadState();
-    console.log(renderResumeBrief(state, requested, { full }));
+    console.log(renderResumeBrief(state, requested, { full, harness }));
     return;
   }
 
@@ -591,7 +661,7 @@ function main(): void {
     const rest = args.filter((arg) => arg !== "--spawn");
     if (rest.length !== 1 || rest[0]?.startsWith("--")) {
       console.error("SPAWN BLOCKED — --spawn requires exactly one <agentId>");
-      console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--full]");
+      console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes] [--full]");
       process.exitCode = 1;
       return;
     }
@@ -604,23 +674,32 @@ function main(): void {
     }
     const state = loadState();
     const agent = getSubagent(requested);
-    const blockers = spawnIssues(agent, state);
+    const blockers = spawnIssues(agent, state, harness);
     if (blockers.length > 0) {
       console.error(`SPAWN BLOCKED — ${requested}`);
       for (const blocker of blockers) console.error(`  - ${blocker}`);
       process.exitCode = 1;
       return;
     }
-    const dispatchAgent = dispatchAgentId(agent);
     console.log(`SPAWN OK — ${requested} (wave ${agent.wave})`);
-    console.log(
-      `Dispatch now: subagent({ agent: "${dispatchAgent}", description: "${requested}: <short task>", prompt: "<brief below>\\n\\nTASK: <user request>" })`,
-    );
-    console.log(
-      "Spawn immediately with the brief below (use the orchestrator's model; record the sessionID in state and your checkpoint). Never do the roster work yourself and never delegate this check. No further readiness check is needed.",
-    );
+    if (harness === "hermes") {
+      console.log(
+        `Dispatch now: delegate_task(goal: "${requested}: <short task>", context: "<complete brief below>\\n\\nTASK: <explicit user request>")`,
+      );
+      console.log(
+        "Dispatch with one Hermes delegate_task roster assignment. Include the full brief because the child starts fresh. If the spawn result has exactly one ID, store subagent_ids[0] as sessions.<agent-id>.subagentID; do not batch Hermes roster dispatches or guess the handle. No further readiness check is needed.",
+      );
+    } else {
+      const dispatchAgent = dispatchAgentId(agent);
+      console.log(
+        `Dispatch now: subagent({ agent: "${dispatchAgent}", description: "${requested}: <short task>", prompt: "<brief below>\\n\\nTASK: <user request>" })`,
+      );
+      console.log(
+        "Spawn immediately with the brief below (use the orchestrator's model; record the sessionID in state and your checkpoint). Never do the roster work yourself and never delegate this check. No further readiness check is needed.",
+      );
+    }
     console.log("");
-    console.log(renderAgentBrief(agent, state, { full }));
+    console.log(renderAgentBrief(agent, state, { full, harness }));
     return;
   }
 
@@ -633,7 +712,7 @@ function main(): void {
 
   if (args.length > 0) {
     console.error(`Unknown argument${args.length > 1 ? "s" : ""}: ${args.join(" ")}`);
-    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--full]");
+    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes] [--full]");
     process.exitCode = 1;
     return;
   }

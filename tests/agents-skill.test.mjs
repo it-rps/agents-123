@@ -10,6 +10,8 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const SETUP = path.join(REPO_ROOT, "subagents/setup.mjs");
 const SKILL_REL = ".opencode/skills/agents-123/SKILL.md";
 const SKILL_PATH = path.join(REPO_ROOT, "template", SKILL_REL);
+const HERMES_SKILL_REL = ".hermes/skills/agents-123/SKILL.md";
+const HERMES_SKILL_PATH = path.join(REPO_ROOT, "template", HERMES_SKILL_REL);
 const OLD_SKILL_DIR = path.join(
   REPO_ROOT,
   "template/.opencode/skills",
@@ -160,7 +162,7 @@ test("setup removes a recognized legacy orchestrator skill dir on upgrade, leave
   assert.match(kept.stdout, /not recognized .* left untouched/);
 });
 
-test("setup help and temp-target install expose .opencode/skills/agents-123/SKILL.md only", (t) => {
+test("setup help and temp-target install expose both OpenCode and Hermes skills", (t) => {
   const help = spawnSync(process.execPath, [SETUP, "--help"], { encoding: "utf8" });
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /`agents-123` skill/);
@@ -188,8 +190,11 @@ test("setup help and temp-target install expose .opencode/skills/agents-123/SKIL
   assert.equal(install.status, 0, `${install.stdout}\n${install.stderr}`);
 
   const installedSkill = path.join(target, SKILL_REL);
-  assert.ok(fs.existsSync(installedSkill), "renamed skill must be installed");
+  assert.ok(fs.existsSync(installedSkill), "OpenCode skill must be installed");
   assert.equal(fs.readFileSync(installedSkill, "utf8"), fs.readFileSync(SKILL_PATH, "utf8"));
+  const installedHermesSkill = path.join(target, HERMES_SKILL_REL);
+  assert.ok(fs.existsSync(installedHermesSkill), "Hermes project skill must be installed");
+  assert.equal(fs.readFileSync(installedHermesSkill, "utf8"), fs.readFileSync(HERMES_SKILL_PATH, "utf8"));
   assert.equal(
     fs.existsSync(
       path.join(target, ".opencode/skills", ["subagent", "orchestrator"].join("-")),
