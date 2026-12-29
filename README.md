@@ -80,7 +80,9 @@ npm run agents:leak-check -- --range            # branch scan before public push
 - **Leak check** scans for private terms, home paths, secrets/tokens, and sensitive files. Local config: `.agents/leak-guard.json` (git-ignored; example in `.agents/leak-guard.example.json`). Findings are redacted; exit `0` clean / `1` findings / `2` error. `--install-hooks` is opt-in (`pre-commit` + `pre-push`).
 - When running tools from this kit repo itself before installation, pass `--project .` (e.g. `node template/.agents/tools/agents-leak-check.mjs --project .`).
 
-## Hermes and OpenCode integrations
+## Codex, Hermes, and OpenCode integrations
+
+- **Codex:** `.agents/skills/agents-123/SKILL.md` is installed as a project skill and uses Codex's native subagent tools with the shared roster and spawn gate. Codex discovers skills in `.agents/skills/`; trigger `123` or `@agents-123` to use the orchestrator workflow.
 
 - **Hermes:** `.hermes/skills/agents-123/SKILL.md` is a repo-local project skill and is discovered when Hermes starts inside the project. Trigger `123` or `@agents-123` to activate the orchestrator. It runs `agents:plan` → `agents:spawn -- --harness hermes <id>`, then dispatches the printed brief through Hermes' native `delegate_task` tool. Children get a fresh context, so pass the complete brief and explicit task; dispatch one roster agent per call and store its sole returned `subagent_ids[0]` as `subagentID` for recovery. No OpenCode install is required.
 - **OpenCode:** `.opencode/skills/agents-123/SKILL.md` and `.opencode/agents/{hr,research,fetch}.md` remain available. Its dispatch uses `subagent({ agent: "general", ... })` (or a matching OpenCode agent profile).

@@ -12,6 +12,8 @@ const SKILL_REL = ".opencode/skills/agents-123/SKILL.md";
 const SKILL_PATH = path.join(REPO_ROOT, "template", SKILL_REL);
 const HERMES_SKILL_REL = ".hermes/skills/agents-123/SKILL.md";
 const HERMES_SKILL_PATH = path.join(REPO_ROOT, "template", HERMES_SKILL_REL);
+const CODEX_SKILL_REL = ".agents/skills/agents-123/SKILL.md";
+const CODEX_SKILL_PATH = path.join(REPO_ROOT, "template", CODEX_SKILL_REL);
 const OLD_SKILL_DIR = path.join(
   REPO_ROOT,
   "template/.opencode/skills",
@@ -162,7 +164,15 @@ test("setup removes a recognized legacy orchestrator skill dir on upgrade, leave
   assert.match(kept.stdout, /not recognized .* left untouched/);
 });
 
-test("setup help and temp-target install expose both OpenCode and Hermes skills", (t) => {
+test("Codex skill uses native subagents and is installed with the harness skills", (t) => {
+  const content = fs.readFileSync(CODEX_SKILL_PATH, "utf8");
+  assert.match(content, /^---\n[\s\S]*?^name: agents-123$/m);
+  assert.match(content, /Codex's native `spawn_agent` tool/);
+  assert.match(content, /SPAWN OK/);
+  assert.match(content, /SPAWN BLOCKED/);
+});
+
+test("setup help and temp-target install expose Codex, OpenCode, and Hermes skills", (t) => {
   const help = spawnSync(process.execPath, [SETUP, "--help"], { encoding: "utf8" });
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /`agents-123` skill/);
@@ -195,6 +205,9 @@ test("setup help and temp-target install expose both OpenCode and Hermes skills"
   const installedHermesSkill = path.join(target, HERMES_SKILL_REL);
   assert.ok(fs.existsSync(installedHermesSkill), "Hermes project skill must be installed");
   assert.equal(fs.readFileSync(installedHermesSkill, "utf8"), fs.readFileSync(HERMES_SKILL_PATH, "utf8"));
+  const installedCodexSkill = path.join(target, CODEX_SKILL_REL);
+  assert.ok(fs.existsSync(installedCodexSkill), "Codex project skill must be installed");
+  assert.equal(fs.readFileSync(installedCodexSkill, "utf8"), fs.readFileSync(CODEX_SKILL_PATH, "utf8"));
   assert.equal(
     fs.existsSync(
       path.join(target, ".opencode/skills", ["subagent", "orchestrator"].join("-")),

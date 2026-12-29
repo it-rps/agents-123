@@ -1,6 +1,6 @@
 # `.agents/` — Portable Subagent Orchestration Framework
 
-Roster-as-code orchestration for OpenCode and Hermes projects: exclusive ownership,
+Roster-as-code orchestration for Codex, OpenCode and Hermes projects: exclusive ownership,
 verification-gated waves, cold-start checkpoints, self-learning memory, and a
 delegate-first orchestrator (trigger `123` / `@agents-123`). Installed into
 **{{PROJECT_NAME}}** by `npm run agents:setup`.
@@ -22,7 +22,7 @@ delegate-first orchestrator (trigger `123` / `@agents-123`). Installed into
   reports/            QA reports (logs/ ignored)
 .opencode/
   agents/           optional OpenCode agents: hr, research, fetch
-  skills/agents-123/SKILL.md  OpenCode whole-session orchestration skill
+  skills/agents-123/SKILL.md  Codex project skill (native `spawn_agent` tool)
 .hermes/skills/agents-123/SKILL.md  Hermes repo-local project skill (native delegate_task)
 ```
 
