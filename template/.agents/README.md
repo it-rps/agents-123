@@ -145,7 +145,7 @@ Occasional: `agents:prune` (dry-run; `--apply` between waves), `agents:resume`
 - Write comments/docstrings only for non-obvious intent — no boilerplate headers, narrating comments, speculative docs or unrelated formatting.
 - If a task needs a multi-file audit or > ~3 broad reads, use an OpenCode helper or ask the Hermes orchestrator to split the work before reading.
 - **Context rule:** check `npm run agents:context` at task start, wave boundaries and before big reads/long gates (not every step). Primary warning is `>= 40%` of `window.limit` for every model size — never a fixed token count (e.g. 1M → 400,000; 512k → 204,800; 256k → 102,400). The `<= 20k` headroom-to-compaction warning is only a late safety net. Compact only at planned wave boundaries, not mid-task from big outputs.
-- Audit prompt bloat offline with `npm run agents:context -- --assets` (warns: contract > 40KB, checkpoint > 20KB, memory > 8KB, report > 50KB, status > 32KB; archive totals separate). Prune old completed state between waves with `npm run agents:prune -- --apply`.
+- Audit prompt bloat offline with `npm run agents:context -- --assets` (also warns when root `AGENTS.md` exceeds 32KB; read-only). Keep `AGENTS.md` focused on essential rules, remove repeated feature history, and move detailed references to README/docs with links. Other warnings: contract > 40KB, checkpoint > 20KB, memory > 8KB, report > 50KB, status > 32KB; archive totals separate. Prune old completed state between waves with `npm run agents:prune -- --apply`.
 
 ## Effort allocation
 

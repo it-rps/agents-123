@@ -73,7 +73,7 @@ Occasional: `agents:prune` (`-- --apply` archives old state), `agents:resume` (c
 - **Helpers:** OpenCode roster agents may spawn bounded helper subagents (`agent: "general"`) when it keeps their context lean; helpers never spawn further subagents, never edit the same file concurrently, and extend the parent's exclusive ownership. In Hermes and ZCode, child agents are leaves and report splits to the top-level orchestrator. Resume briefs inject the harness-specific policy.
 - **Context & tokens:** check `npm run agents:context` at task start, wave boundaries, and before big reads/gates. Warn at **>= 40% of `window.limit` for every model size** (1M → 400k, 512k → 204.8k, 256k → 102.4k), never a fixed token count; the `<= 20k` headroom check is only a late safety net. On warning: update the checkpoint, split or hand off work. Keep briefs narrow, cap shell output, prefer targeted reads, and keep checkpoints as external memory.
 - Resume briefs embed lean memory excerpts by default (20 lines / 2000 chars); add `--full` for 40 lines / 4000 chars.
-- Offline audit: `npm run agents:context -- --assets` (warns for contract > 40KB, checkpoint > 20KB, memory > 8KB, report > 50KB, status > 32KB).
+- Offline audit: `npm run agents:context -- --assets` (also checks root `AGENTS.md` against a 32KB budget). Keep that file focused on essential rules; remove repeated history, move detailed references to README/docs, and link them. The checker is read-only.
 
 ## Prune & leak check
 

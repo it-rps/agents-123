@@ -16,6 +16,7 @@ const DEFAULT_PROJECT_ROOT = path.resolve(HERE, "..", "..");
 const ASSET_TOP_N = 10;
 const ASSET_TOKEN_DIVISOR = 4;
 const ASSET_WARN_BYTES = {
+  instructions: 32 * 1024,
   contract: 40 * 1024,
   checkpoint: 20 * 1024,
   memory: 8 * 1024,
@@ -23,6 +24,13 @@ const ASSET_WARN_BYTES = {
   state: 32 * 1024,
 };
 const ASSET_KIND_RULES = [
+  {
+    kind: "instructions",
+    exact: "AGENTS.md",
+    threshold: ASSET_WARN_BYTES.instructions,
+    suggestion:
+      "keep AGENTS.md focused on essential project rules; remove repeated history and move detailed references to README/docs, then link them",
+  },
   {
     kind: "contract",
     prefix: ".agents/contracts/",
@@ -87,6 +95,7 @@ Offline asset mode (no OpenCode API needed):
                      the largest files with bytes + estimated tokens
                      (bytes/${ASSET_TOKEN_DIVISOR}, rounded). Warnings when a
                      prompt-relevant file exceeds its budget:
+                       instructions > ${ASSET_WARN_BYTES.instructions / 1024}KB (AGENTS.md)
                        contract   > ${ASSET_WARN_BYTES.contract / 1024}KB  (.agents/contracts/**)
                        checkpoint > ${ASSET_WARN_BYTES.checkpoint / 1024}KB  (.agents/state/checkpoints/**)
                        memory     > ${ASSET_WARN_BYTES.memory / 1024}KB   (.agents/memory/**)
@@ -513,6 +522,28 @@ function scanContextAssets(projectRoot) {
       assets.push(item);
     }
   }
+  const instructionPath = path.join(projectRoot, "AGENTS.md");
+  try {
+    const instructionStat = fs.lstatSync(instructionPath);
+    if (instructionStat.isFile() && !instructionStat.isSymbolicLink()) {
+      const meta = assetMeta("AGENTS.md");
+      const bytes = instructionStat.size;
+      const item = {
+        path: "AGENTS.md",
+        kind: meta.kind,
+        bytes,
+        estimatedTokens: estimateTokens(bytes),
+      };
+      if (meta.threshold !== null && bytes > meta.threshold) {
+        item.warning = true;
+        item.thresholdBytes = meta.threshold;
+        item.suggestion = meta.suggestion;
+      }
+      assets.push(item);
+    }
+  } catch {
+    // A project-level AGENTS.md is optional.
+  }
   archive.estimatedTokens = estimateTokens(archive.bytes);
 
   const totals = {
@@ -573,7 +604,7 @@ function renderAssets(result) {
     }
   }
   lines.push(
-    "tip: keep prompt-relevant assets small; prune old state (`npm run agents:prune -- --apply`), trim memory/checkpoints, and reference contract sections by path.",
+    "tip: keep AGENTS.md under 32KB with essential rules only; remove repeated feature history, move detail to README/docs and link it. For other context assets, prune old state (`npm run agents:prune -- --apply`), trim memory/checkpoints, and reference contract sections by path.",
   );
   return lines.join("\n");
 }
