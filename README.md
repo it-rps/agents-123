@@ -1,4 +1,11 @@
-# agents-123
+<p align="center">
+  <img src="docs/icons/codex.png" width="128" height="128" alt="Codex">
+  <img src="docs/icons/zcode.png" width="128" height="128" alt="ZCode">
+  <img src="docs/icons/hermes.png" width="128" height="128" alt="Hermes">
+  <img src="docs/icons/opencode.png" width="128" height="128" alt="OpenCode">
+</p>
+
+<h1 align="center">agents-123</h1>
 
 Portable, zero-dependency subagent orchestration kit for Codex, ZCode, OpenCode, and Hermes projects.
 Drop it into any repo to get:
