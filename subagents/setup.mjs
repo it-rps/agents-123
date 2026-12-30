@@ -79,7 +79,7 @@ Options:
 
 What it does:
   - copies the generic engine + starter project.ts/agents/tools/memory/state templates
-  - copies sanitized \`.opencode/agents/{hr,research,fetch}.md\` + the \`agents-123\` skill for OpenCode and the Hermes project skill (\`.hermes/skills/agents-123/SKILL.md\`; trigger \`123\` / \`@agents-123\` = whole-session orchestrator)
+  - installs the \`agents-123\` skill for Codex (\`.agents/skills/agents-123/SKILL.md\`), OpenCode, and Hermes; trigger \`123\` / \`@agents-123\` = whole-session orchestrator
   - removes the legacy old-name OpenCode orchestrator skill directory when it is the old kit skill
   - scans the target into .agents/memory/project-profile.md
   - adds missing package.json scripts (agents:plan, agents:resume, agents:spawn, agents:context, agents:learn, agents:prune, agents:leak-check, agents:setup)
@@ -455,7 +455,7 @@ function main() {
     console.log("  2. Run `npm run agents:plan` to validate the roster.");
     console.log("  3. Paste .agents/AGENTS.snippet.md into AGENTS.md (setup never edits AGENTS.md).");
     console.log("  4. Edit .agents/subagents/project.ts + .agents/memory/project-profile.md for your project.");
-    console.log("  5. Optional harness files are available under .opencode/agents/ and .opencode/skills/; Hermes loads the repo-local .hermes/skills/agents-123 skill.");
+    console.log("  5. Codex discovers .agents/skills/agents-123; optional OpenCode and Hermes skills are under .opencode/skills/ and .hermes/skills/.");
   }
 }
 

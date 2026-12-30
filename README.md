@@ -1,12 +1,12 @@
 # agents-123
 
-Portable, zero-dependency subagent orchestration kit for OpenCode and Hermes projects.
+Portable, zero-dependency subagent orchestration kit for Codex, OpenCode, and Hermes projects.
 Drop it into any repo to get:
 
 - **Roster as code** — `.agents/subagents/project.ts` + one `defineSubagent` file per agent, validated by `npm run agents:plan`.
 - **Waves + ownership** — exclusive write paths, dependencies, and exit gates between waves.
-- **Pre-spawn gate** — `npm run agents:spawn -- <id>` checks the orchestrator roster/deps/state and prints `SPAWN OK` + the brief (or `SPAWN BLOCKED`); for Hermes use `npm run agents:spawn -- --harness hermes <id>`; on `SPAWN OK`, spawn immediately via the active harness.
-- **Helpers** — OpenCode agents may spawn bounded helpers with narrow briefs and non-overlapping edit scope; Hermes children are leaves and request additional work from the top-level orchestrator.
+- **Pre-spawn gate** — `npm run agents:spawn -- <id>` checks the orchestrator roster/deps/state and prints `SPAWN OK` + the brief (or `SPAWN BLOCKED`); pass `--harness codex` or `--harness hermes` for those dispatch formats; on `SPAWN OK`, dispatch immediately via the active harness.
+- **Harnesses** — Codex uses native subagent tools; OpenCode and Hermes use their native dispatch tools. Each harness shares the roster, ownership checks, checkpoints, and waves.
 - **Checkpoints + resume** — durable progress in `.agents/state/`, cold-start briefs via `npm run agents:resume [-- <id>]`.
 - **Self-learning memory** — shared profile + append-only per-agent lessons via `npm run agents:learn -- <id> "<lesson>"`.
 - **Project pruning** — `npm run agents:prune` (dry-run default; `--apply` archives old completed state).
@@ -17,7 +17,7 @@ Drop it into any repo to get:
 
 - Node.js **>= 20**
 - `tsx` in the target project (setup installs it automatically; skip with `--skip-install`)
-- Optional: OpenCode for custom harness agents. Hermes uses the included project skill and native `delegate_task`.
+- Codex uses native subagent tools and discovers the installed project skill. OpenCode and Hermes are optional harnesses.
 
 ## Quickstart
 
@@ -37,7 +37,7 @@ npx --allow-git=all github:it-rps/agents-123 --target ../my-app --name "My App"
 From a local clone: `node subagents/setup.mjs --target ../my-app --name "My App"`.
 Global command after `npm link`: `agents-123-setup --target ../my-app`.
 
-Setup copies `.agents/`, the optional `.opencode/` integration, and `.hermes/skills/agents-123/`; adds `package.json` scripts and `.gitignore` entries; installs `tsx`; and runs `agents:plan`. It never edits your `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself. To refresh an existing install without overwriting your custom roster/state, run `--upgrade`.
+Setup copies `.agents/` (including the Codex project skill), the optional `.opencode/` integration, and `.hermes/skills/agents-123/`; adds `package.json` scripts and `.gitignore` entries; installs `tsx`; and runs `agents:plan`. It never edits your `AGENTS.md` — paste `.agents/AGENTS.snippet.md` yourself. To refresh an existing install without overwriting your custom roster/state, run `--upgrade`.
 
 Options: `--target <dir>`, `--name "<name>"`, `--force`, `--upgrade`, `--dry-run`, `--skip-install`, `--help`.
 
@@ -46,7 +46,7 @@ After setup:
 1. Paste `.agents/AGENTS.snippet.md` into `AGENTS.md`.
 2. Edit `.agents/subagents/project.ts` and `.agents/memory/project-profile.md`.
 3. Run `npm run agents:plan` → `Roster validation: OK`.
-4. In Hermes, start a session from this repo and trigger `123` or `@agents-123`; the project skill is discovered automatically.
+4. In Codex, start a new session in the target project and invoke `$agents-123` (or send `123` / `@agents-123`); Codex discovers `.agents/skills/agents-123/SKILL.md`.
 
 ## Daily commands
 
@@ -80,11 +80,13 @@ npm run agents:leak-check -- --range            # branch scan before public push
 - **Leak check** scans for private terms, home paths, secrets/tokens, and sensitive files. Local config: `.agents/leak-guard.json` (git-ignored; example in `.agents/leak-guard.example.json`). Findings are redacted; exit `0` clean / `1` findings / `2` error. `--install-hooks` is opt-in (`pre-commit` + `pre-push`).
 - When running tools from this kit repo itself before installation, pass `--project .` (e.g. `node template/.agents/tools/agents-leak-check.mjs --project .`).
 
-## Hermes and OpenCode integrations
+## Codex, Hermes, and OpenCode integrations
+
+- **Codex:** `.agents/skills/agents-123/SKILL.md` is installed as a project skill and dispatches through Codex native subagent tools. Use `npm run agents:spawn -- --harness codex <id>` before each new roster dispatch; record the returned child ID in `sessions.<id>.sessionID` and recover it with `list_agents`, `send_message`, or `followup_task`.
 
 - **Hermes:** `.hermes/skills/agents-123/SKILL.md` is a repo-local project skill and is discovered when Hermes starts inside the project. Trigger `123` or `@agents-123` to activate the orchestrator. It runs `agents:plan` → `agents:spawn -- --harness hermes <id>`, then dispatches the printed brief through Hermes' native `delegate_task` tool. Children get a fresh context, so pass the complete brief and explicit task; dispatch one roster agent per call and store its sole returned `subagent_ids[0]` as `subagentID` for recovery. No OpenCode install is required.
 - **OpenCode:** `.opencode/skills/agents-123/SKILL.md` and `.opencode/agents/{hr,research,fetch}.md` remain available. Its dispatch uses `subagent({ agent: "general", ... })` (or a matching OpenCode agent profile).
 - **Hermes protected files:** Hermes treats agent-instruction files (`AGENTS.md` and similar) as protected — every write needs a one-operation user approval. Background children are auto-denied by default (`delegation.subagent_auto_approve: false`, worded "denied by the user" without any prompt); set it `true` for the dispatch, keep the orchestrator turn open so the user can answer the prompt, batch `AGENTS.md` edits into as few `patch` calls as possible, revert the setting afterward, and never retry a denied write through `terminal`/`execute_code`. See the skill and `.agents/README.md` for the full flow.
-- Both harnesses share the `.agents/` roster, waves, ownership checks, checkpoints, state, and CLI tools. OpenCode remains the default for `agents:spawn`; add `--harness hermes` for Hermes-specific briefs.
+- All three harnesses share the `.agents/` roster, waves, ownership checks, checkpoints, state, and CLI tools. OpenCode remains the default for `agents:spawn`; pass `--harness codex` or `--harness hermes` for their dispatch briefs.
 - Upgrading an older install: `node .agents/subagents/setup.mjs --target . --upgrade` adds missing scripts and refreshes the engine/tools/skills while preserving custom roster/state.
 - More details: `.agents/README.md` (installed framework guide).

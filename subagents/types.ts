@@ -17,7 +17,7 @@ export type AgentSessionState = "active" | "quota_blocked" | "completed" | "lost
 
 /**
  * Persisted handles and checkpoint for one roster subagent. OpenCode uses
- * `sessionID`; Hermes uses its `subagentID`. All fields stay optional so older
+ * `sessionID` (also used for the Codex child ID); Hermes uses its `subagentID`. All fields stay optional so older
  * hand-written records in `.agents/state/status.json` remain valid.
  */
 export interface AgentSessionRecord {

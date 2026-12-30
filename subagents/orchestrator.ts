@@ -36,9 +36,9 @@ const MEMORY_LEAN_MAX_LINES = 20;
 const MEMORY_LEAN_MAX_CHARS = 2000;
 const MEMORY_FULL_MAX_LINES = 40;
 const MEMORY_FULL_MAX_CHARS = 4000;
-type Harness = "opencode" | "hermes";
+type Harness = "opencode" | "hermes" | "codex";
 
-const USAGE = `Usage: tsx .agents/subagents/orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes] [--full]
+const USAGE = `Usage: tsx .agents/subagents/orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes|codex] [--full]
 
 Commands:
   (no args)             Validate roster + print plan, waves, ownership map, status
@@ -46,13 +46,14 @@ Commands:
                         (lean default caps: ${MEMORY_LEAN_MAX_LINES} lines / ${MEMORY_LEAN_MAX_CHARS} chars per memory file)
   --spawn <agentId>     Read-only pre-spawn gate: validate roster + dependencies + state,
                         then print SPAWN OK + the ready brief (SPAWN BLOCKED exits 1)
-  --harness <name>      Dispatch instructions for opencode (default) or hermes
+  --harness <name>      Dispatch instructions for opencode (default), hermes, or codex
   --full                With --resume/--spawn: use full memory caps (${MEMORY_FULL_MAX_LINES} lines / ${MEMORY_FULL_MAX_CHARS} chars)
   -h, --help            Show this help
 
 --spawn is deterministic and script-only: run it before every roster subagent spawn.
 With the default OpenCode harness, SPAWN OK means spawn immediately via subagent().
 With --harness hermes, use delegate_task with the complete printed brief in context.
+With --harness codex, use Codex native spawn_agent with the complete printed brief.
 Never delegate or repeat the readiness check, and never do the work yourself.
 Non-zero SPAWN BLOCKED means do not spawn; inspect the stored child/session handle,
 then resume or steer it using the selected harness before starting duplicate work.
@@ -271,10 +272,14 @@ export function spawnIssues(
   const session = state.sessions?.[agent.id];
   const handleHint = harness === "hermes"
     ? session?.subagentID ? ` (subagent_id ${session.subagentID})` : ""
-    : session?.sessionID ? ` (sessionID ${session.sessionID})` : "";
+    : session?.sessionID
+      ? ` (${harness === "codex" ? "agent_id" : "sessionID"} ${session.sessionID})`
+      : "";
   const resumeGuidance = harness === "hermes"
     ? "inspect delegate_task(action=\"list\"), then steer a running child or continue a finished/resumable child instead of duplicating it"
-    : "resume the stored session via subagent({ sessionID }) instead of spawning a new one";
+    : harness === "codex"
+      ? "inspect the stored child with list_agents, then use send_message or followup_task instead of duplicating it"
+      : "resume the stored session via subagent({ sessionID }) instead of spawning a new one";
 
   if (status === "completed") {
     issues.push(
@@ -448,7 +453,9 @@ function renderAgentBrief(
           : "unset — inherits orchestrator model (standard: every subagent shares the orchestrator model; effort is the differentiation lever)"
     }`,
   );
-  lines.push(harness === "hermes" ? `Stored Hermes subagent_id: ${sessionLine}` : `Stored session: ${sessionLine}`);
+  lines.push(harness === "hermes"
+    ? `Stored Hermes subagent_id: ${sessionLine}`
+    : harness === "codex" ? `Stored Codex agent_id: ${sessionLine}` : `Stored session: ${sessionLine}`);
   lines.push(`Checkpoint:     ${checkpoint}`);
   if (session?.updatedAt) lines.push(`Session update: ${session.updatedAt}`);
   if (session?.note) lines.push(`Session note:   ${session.note}`);
@@ -521,6 +528,18 @@ function renderAgentBrief(
     lines.push(
       "  k. Protected instruction files (Hermes): writing agent-instruction files such as AGENTS.md needs a one-operation user approval per patch call (not bypassed by auto-approve or --yolo). Batch such edits into the fewest patch calls, wait for each tool result before the next, and stop if denied — never retry via terminal/execute_code. On a denial, save the ready-to-apply snippets in your checkpoint and report BLOCKED.",
     );
+    return lines.join("\n");
+  }
+  if (harness === "codex") {
+    lines.push(sessionID
+      ? `  a. Existing Codex agent: inspect ${sessionID} with list_agents and resume or steer it if active; do not duplicate its ownership.`
+      : `  a. Before a new dispatch, use list_agents to check for an existing Codex subagent assigned to ${agent.id}; reuse it if found.`);
+    lines.push(`  b. New child: call spawn_agent with this complete brief and the explicit user task. Codex children share the workspace; enforce owns and mustNotTouch exactly.`);
+    lines.push(`  c. Read AGENTS.md, the needed section of ${project.contractFile}, your definition .agents/subagents/${agent.id}.ts, ${project.stateFile}, checkpoint ${checkpoint}, and memory ${agentMemoryPath}; use targeted rg and bounded reads.`);
+    lines.push(`  d. Continue from the checkpoint's Next steps, update ${checkpoint} after milestones and before long gates, and return a terse handoff (<= 15 lines).`);
+    lines.push(`  e. After spawn_agent returns, record its agent ID as sessions.${agent.id}.sessionID and set agents.${agent.id} to running. After review, update status and session state.`);
+    lines.push(`  f. At >= 40% of window.limit, checkpoint and report a split/handoff; only the top-level orchestrator dispatches roster work.`);
+    lines.push(`  g. Record durable lessons with npm run agents:learn -- ${agent.id} "<lesson>" only when appropriate; never store secrets.`);
     return lines.join("\n");
   }
   if (sessionID) {
@@ -606,8 +625,8 @@ function main(): void {
       sawHarness = true;
       const value = arg === "--harness" ? rawArgs[index + 1] : arg.slice("--harness=".length);
       if (arg === "--harness") index += 1;
-      if (value !== "opencode" && value !== "hermes") {
-        console.error("--harness must be either opencode or hermes");
+      if (value !== "opencode" && value !== "hermes" && value !== "codex") {
+        console.error("--harness must be opencode, hermes, or codex");
         process.exitCode = 1;
         return;
       }
@@ -692,6 +711,9 @@ function main(): void {
       console.log(
         "Dispatch with one Hermes delegate_task roster assignment. Include the full brief because the child starts fresh. If the spawn result has exactly one ID, store subagent_ids[0] as sessions.<agent-id>.subagentID; do not batch Hermes roster dispatches or guess the handle. No further readiness check is needed.",
       );
+    } else if (harness === "codex") {
+      console.log(`Dispatch now: spawn_agent(task: "${requested}: <short task>\\n\\nTASK: <explicit user request>\\n\\n<complete brief below>")`);
+      console.log("Use Codex native subagent tools. Check list_agents first, dispatch one roster task, then record the returned agent ID as sessionID. No further readiness check is needed.");
     } else {
       const dispatchAgent = dispatchAgentId(agent);
       console.log(

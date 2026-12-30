@@ -1,6 +1,6 @@
 # `.agents/` — Portable Subagent Orchestration Framework
 
-Roster-as-code orchestration for OpenCode and Hermes projects: exclusive ownership,
+Roster-as-code orchestration for Codex, OpenCode, and Hermes projects: exclusive ownership,
 verification-gated waves, cold-start checkpoints, self-learning memory, and a
 delegate-first orchestrator (trigger `123` / `@agents-123`). Installed into
 **{{PROJECT_NAME}}** by `npm run agents:setup`.
@@ -13,6 +13,7 @@ delegate-first orchestrator (trigger `123` / `@agents-123`). Installed into
   subagents/setup.mjs                      installer / safe --upgrade
   subagents/project.ts                     project config: roster, waves, paths
   subagents/<agent-id>.ts                  one definition per roster agent
+  skills/agents-123/SKILL.md               Codex project orchestration skill
   contracts/        normative contract (default ui-contract.md)
   memory/           project-profile.md + <agent-id>.md lessons (append-only)
   tools/            context-usage.mjs, agents-learn.ts, agents-prune.mjs, agents-leak-check.mjs
@@ -64,14 +65,18 @@ on-demand, medium).
   fresh. OpenCode dispatches with
   `subagent({ agent: "general", description: "<id>: <task>", prompt: "<brief>\n\nTASK: <request>" })`;
   if `.opencode/agents/<id>.md` exists (e.g. `hr`), use that id instead.
-- **Pre-spawn gate:** run `npm run agents:spawn -- <agent-id>` for OpenCode or
-  `npm run agents:spawn -- --harness hermes <agent-id>` for Hermes. This is a
+- **Pre-spawn gate:** run `npm run agents:spawn -- <agent-id>` for OpenCode,
+  `npm run agents:spawn -- --harness hermes <agent-id>` for Hermes, or
+  `npm run agents:spawn -- --harness codex <agent-id>` for Codex. This is a
   deterministic read-only check before every roster dispatch. It validates roster, hard
   dependencies and state; blocks agents already `completed`/`running`/`blocked`
   or with stored `active`/`quota_blocked` sessions (resume via
   `subagent({ sessionID })` instead in OpenCode. Hermes dispatches one roster task
   per call and stores the sole returned `subagent_ids[0]` as `subagentID` under
   `sessions.<id>`; resume with `delegate_task(action="list")`, then steer/continue
+  it. Codex uses native `spawn_agent`/`list_agents` tools and stores the returned
+  child ID in `sessions.<id>.sessionID`; resume or steer it with `followup_task`
+  or `send_message`.
   using the stored ID and an explicit `message`.
   Exit `0` prints `SPAWN OK` + ready brief —
   spawn immediately with that brief, no agent pre-processing and no further
