@@ -109,6 +109,7 @@ function parseArgs(argv) {
       if (!opts.target || opts.target.startsWith("--")) fail("--target requires a directory");
     } else if (arg.startsWith("--target=")) {
       opts.target = arg.slice("--target=".length);
+      if (!opts.target) fail("--target requires a directory");
     } else if (arg === "--name") {
       opts.name = argv[i + 1];
       i += 1;

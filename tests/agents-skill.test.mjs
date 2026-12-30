@@ -22,6 +22,19 @@ function read(rel) {
   return fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
 }
 
+test("setup rejects an empty --target= value before writing into the current directory", (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "agents-123-empty-target-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+
+  const result = spawnSync(process.execPath, [SETUP, "--target="], {
+    cwd,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stderr, /--target requires a directory/);
+  assert.deepEqual(fs.readdirSync(cwd), []);
+});
+
 test("agents-123 skill exists at the renamed path with trigger frontmatter and old path is gone", () => {
   assert.equal(fs.existsSync(OLD_SKILL_DIR), false, "old skill directory must be removed");
   assert.equal(fs.existsSync(SKILL_PATH), true, "renamed skill must exist");
