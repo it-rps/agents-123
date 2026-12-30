@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/icons/codex.png" width="64" height="64" alt="Codex">
-  <img src="docs/icons/zcode.png" width="64" height="64" alt="ZCode">
-  <img src="docs/icons/hermes.png" width="64" height="64" alt="Hermes">
-  <img src="docs/icons/opencode.png" width="64" height="64" alt="OpenCode">
+  <img src="docs/icons/codex.png" width="52" height="52" alt="Codex">
+  <img src="docs/icons/zcode.png" width="52" height="52" alt="ZCode">
+  <img src="docs/icons/hermes.png" width="52" height="52" alt="Hermes">
+  <img src="docs/icons/opencode.png" width="52" height="52" alt="OpenCode">
 </p>
 
 <h1 align="center">agents-123</h1>
