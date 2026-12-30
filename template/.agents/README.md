@@ -1,6 +1,6 @@
 # `.agents/` — Portable Subagent Orchestration Framework
 
-Roster-as-code orchestration for Codex, OpenCode, and Hermes projects: exclusive ownership,
+Roster-as-code orchestration for Codex, ZCode, OpenCode, and Hermes projects: exclusive ownership,
 verification-gated waves, cold-start checkpoints, self-learning memory, and a
 delegate-first orchestrator (trigger `123` / `@agents-123`). Installed into
 **{{PROJECT_NAME}}** by `npm run agents:setup`.
@@ -25,6 +25,7 @@ delegate-first orchestrator (trigger `123` / `@agents-123`). Installed into
   agents/           optional OpenCode agents: hr, research, fetch
   skills/agents-123/SKILL.md  OpenCode whole-session orchestration skill
 .hermes/skills/agents-123/SKILL.md  Hermes repo-local project skill (native delegate_task)
+.zcode/skills/agents-123/SKILL.md   ZCode repo-local project skill (Agent/SendMessage dispatch)
 ```
 
 ## Setup & upgrade
@@ -60,14 +61,17 @@ on-demand, medium).
 - The orchestrator never writes app code, docs or config itself and does not
   explore app code directly; direct edits are limited to `.agents/contracts/**`
   and `.agents/state/**`.
-- Roster agents are config, not OpenCode agent ids. Hermes uses native `delegate_task`
+- Roster agents are config, not harness agent ids. Hermes uses native `delegate_task`
   with the full printed brief + explicit task in `goal`/`context`; its child starts
-  fresh. OpenCode dispatches with
+  fresh. ZCode dispatches one roster agent per `Agent` tool call (`subagent_type`
+  `general-purpose`, or a `.zcode/agents/<id>.md` profile) and follows up with
+  `SendMessage`. OpenCode dispatches with
   `subagent({ agent: "general", description: "<id>: <task>", prompt: "<brief>\n\nTASK: <request>" })`;
   if `.opencode/agents/<id>.md` exists (e.g. `hr`), use that id instead.
 - **Pre-spawn gate:** run `npm run agents:spawn -- <agent-id>` for OpenCode,
-  `npm run agents:spawn -- --harness hermes <agent-id>` for Hermes, or
-  `npm run agents:spawn -- --harness codex <agent-id>` for Codex. This is a
+  `npm run agents:spawn -- --harness hermes <agent-id>` for Hermes,
+  `npm run agents:spawn -- --harness codex <agent-id>` for Codex, or
+  `npm run agents:spawn -- --harness zcode <agent-id>` for ZCode. This is a
   deterministic read-only check before every roster dispatch. It validates roster, hard
   dependencies and state; blocks agents already `completed`/`running`/`blocked`
   or with stored `active`/`quota_blocked` sessions (resume via
@@ -76,8 +80,8 @@ on-demand, medium).
   `sessions.<id>`; resume with `delegate_task(action="list")`, then steer/continue
   it. Codex uses native `spawn_agent`/`list_agents` tools and stores the returned
   child ID in `sessions.<id>.sessionID`; resume or steer it with `followup_task`
-  or `send_message`.
-  using the stored ID and an explicit `message`.
+  or `send_message`. ZCode stores the returned `Agent`-tool agent ID in
+  `sessions.<id>.sessionID` and continues it with `SendMessage(to: <id>)`.
   Exit `0` prints `SPAWN OK` + ready brief —
   spawn immediately with that brief, no agent pre-processing and no further
   readiness check; exit `1` prints `SPAWN BLOCKED` with reasons — do not spawn.
@@ -201,5 +205,5 @@ Full flags: `node .agents/tools/agents-prune.mjs --help`.
 ## Requirements
 
 - Node.js >= 20 and `tsx` for the TypeScript engine/CLI
-- OpenCode is optional for custom harness agents/skills; Hermes uses the repo-local `.hermes/skills/agents-123` skill and native `delegate_task`
+- OpenCode is optional for custom harness agents/skills; Hermes uses the repo-local `.hermes/skills/agents-123` skill and native `delegate_task`; ZCode uses the repo-local `.zcode/skills/agents-123` skill and its native `Agent` tool
 - Works in any stack; commands in `project.ts` are strings

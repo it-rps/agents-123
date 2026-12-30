@@ -19,7 +19,7 @@ If `.agents/subagents/project.ts` is absent, install from the project root:
 npx --allow-git=all github:it-rps/agents-123
 ```
 
-For an existing install, run `npm run agents:setup -- --upgrade`. The installer places this skill at `.agents/skills/agents-123/SKILL.md`, which Codex discovers as a project skill. Start a new Codex session after installation or upgrade so it can discover the skill. Setup never edits `AGENTS.md`; merge `.agents/AGENTS.snippet.md` manually if desired.
+For an existing install, run `npm run agents:setup -- --upgrade`. The installer places this skill at `.agents/skills/agents-123/SKILL.md`, which Codex discovers as a project skill (ZCode instead loads its own copy from `.zcode/skills/agents-123/SKILL.md`). Start a new Codex session after installation or upgrade so it can discover the skill. Setup never edits `AGENTS.md`; merge `.agents/AGENTS.snippet.md` manually if desired.
 
 ## Orchestrate a task
 

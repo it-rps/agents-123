@@ -41,7 +41,7 @@ test("AGENTS snippet mirrors the delegation, dispatch mapping and token discipli
   const agents = read("template/.agents/AGENTS.snippet.md");
   assert.match(agents, /Delegate-first hard gate/);
   assert.match(agents, /Orchestrator ready — send the task\./);
-  assert.match(agents, /Roster agents are config, not OpenCode agent ids/);
+  assert.match(agents, /Roster agents are config, not (?:OpenCode )?harness agent ids/);
   assert.match(agents, /subagent\(\{ agent: "general", description: "<id>: <short task>"/);
   assert.match(agents, /Direct edits are limited to `\.agents\/contracts\/\*\*` and `\.agents\/state\/\*\*`/);
   assert.match(agents, /If you are about to read\/edit app code yourself, STOP and delegate/);

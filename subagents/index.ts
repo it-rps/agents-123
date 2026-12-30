@@ -30,6 +30,7 @@ export type {
 export {
   HELPER_POLICY,
   HERMES_HELPER_POLICY,
+  ZCODE_HELPER_POLICY,
   MEMORY_DIR,
   PROJECT_PROFILE_FILE,
   memoryFileFor,

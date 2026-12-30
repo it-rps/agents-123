@@ -17,7 +17,7 @@ export type AgentSessionState = "active" | "quota_blocked" | "completed" | "lost
 
 /**
  * Persisted handles and checkpoint for one roster subagent. OpenCode uses
- * `sessionID` (also used for the Codex child ID); Hermes uses its `subagentID`. All fields stay optional so older
+ * `sessionID` (also used for the Codex child ID and the ZCode agent ID); Hermes uses its `subagentID`. All fields stay optional so older
  * hand-written records in `.agents/state/status.json` remain valid.
  */
 export interface AgentSessionRecord {
@@ -60,6 +60,12 @@ export const HELPER_POLICY = [
 export const HERMES_HELPER_POLICY = [
   'Do not spawn descendants from this Hermes child; delegate_task may be disabled for leaf children and this workflow keeps dispatch ownership with the top-level orchestrator.',
   'If the assignment is too broad, checkpoint completed work and report a narrow split proposal to the orchestrator; do not widen ownership or start another child.',
+] as const;
+
+/** ZCode subagents cannot dispatch in this workflow; only the parent dispatches and follows up. */
+export const ZCODE_HELPER_POLICY = [
+  'Do not spawn descendants from this ZCode subagent: subagents cannot dispatch in this workflow and dispatch ownership stays with the top-level orchestrator.',
+  'If the assignment is too broad, checkpoint completed work and report a narrow split proposal to the orchestrator; do not widen ownership or start another subagent.',
 ] as const;
 
 export function isAgentSessionState(value: unknown): value is AgentSessionState {
