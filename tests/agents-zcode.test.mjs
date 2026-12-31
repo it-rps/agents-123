@@ -50,8 +50,8 @@ test("ZCode project skill exists with trigger frontmatter and native Agent dispa
 
 test("orchestrator supports --harness zcode with Agent dispatch and SendMessage recovery", () => {
   const source = fs.readFileSync(ORCHESTRATOR, "utf8");
-  assert.match(source, /type Harness = "opencode" \| "hermes" \| "codex" \| "zcode";/);
-  assert.match(source, /--harness must be opencode, hermes, codex, or zcode/);
+  assert.match(source, /type Harness = "opencode" \| "hermes" \| "codex" \| "zcode" \| "claude";/);
+  assert.match(source, /--harness must be opencode, hermes, codex, zcode, or claude/);
   assert.match(source, /export function zcodeDispatchType\(/);
   assert.match(source, /"\.zcode", "agents"/);
   assert.match(source, /Dispatch now: Agent\(subagent_type: "\$\{agentType\}"/);

@@ -79,7 +79,7 @@ Options:
 
 What it does:
   - copies the generic engine + starter project.ts/agents/tools/memory/state templates
-  - installs the \`agents-123\` skill for Codex (\`.agents/skills/agents-123/SKILL.md\`), ZCode (\`.zcode/skills/agents-123/SKILL.md\`), OpenCode, and Hermes; trigger \`123\` / \`@agents-123\` = whole-session orchestrator
+  - installs the \`agents-123\` skill for Codex (\`.agents/skills/agents-123/SKILL.md\`), ZCode (\`.zcode/skills/agents-123/SKILL.md\`), Claude Code (\`.claude/skills/agents-123/SKILL.md\`), OpenCode, and Hermes; trigger \`123\` / \`@agents-123\` = whole-session orchestrator
   - removes the legacy old-name OpenCode orchestrator skill directory when it is the old kit skill
   - scans the target into .agents/memory/project-profile.md
   - adds missing package.json scripts (agents:plan, agents:resume, agents:spawn, agents:context, agents:learn, agents:prune, agents:leak-check, agents:setup)
@@ -215,7 +215,7 @@ function renderProfile(target, projectName) {
     lines.push("| `npm run typecheck` | Typecheck (when configured) |");
     lines.push("| `npm test` | Tests (when configured) |");
   }
-  const candidates = ["src/", "app/", "pages/", "components/", "lib/", "server/", "tests/", "test/", "e2e/", "docs/", "scripts/", "db/", "migrations/", "public/", "AGENTS.md", "README.md", ".env.example", "tsconfig.json", ".opencode/", ".hermes/", ".zcode/"];
+  const candidates = ["src/", "app/", "pages/", "components/", "lib/", "server/", "tests/", "test/", "e2e/", "docs/", "scripts/", "db/", "migrations/", "public/", "AGENTS.md", "README.md", ".env.example", "tsconfig.json", ".opencode/", ".hermes/", ".zcode/", ".claude/"];
   const present = candidates.filter((rel) => fs.existsSync(path.join(target, rel)));
   lines.push("", "## Structure (detected)", "");
   if (present.length > 0) {
@@ -225,8 +225,10 @@ function renderProfile(target, projectName) {
   }
   lines.push("- `.agents/` — orchestration config, contract, state, memory, reports");
   lines.push("- `.opencode/agents/` — custom OpenCode harness agents (`hr`, `research`, `fetch`)");
+  lines.push("- `.claude/agents/` — optional Claude Code custom subagent profiles (`hr`, `<agent-id>.md`)");
   lines.push("- `.hermes/skills/agents-123/` — repo-local Hermes project orchestration skill");
-  lines.push("- `.zcode/skills/agents-123/` — repo-local ZCode project orchestration skill (Agent/SendMessage dispatch)", "");
+  lines.push("- `.zcode/skills/agents-123/` — repo-local ZCode project orchestration skill (Agent/SendMessage dispatch)");
+  lines.push("- `.claude/skills/agents-123/` — repo-local Claude Code project orchestration skill (Agent/SendMessage dispatch)", "");
   lines.push("## Starter ownership hints", "");
   lines.push("- `src/**` → `lead-writer` (main implementation + shared core files)");
   lines.push("- `tests/**`, `e2e/**`, `.agents/reports/**` → `qa-verifier`");
@@ -457,7 +459,7 @@ function main() {
     console.log("  2. Run `npm run agents:plan` to validate the roster.");
     console.log("  3. Paste .agents/AGENTS.snippet.md into AGENTS.md (setup never edits AGENTS.md).");
     console.log("  4. Edit .agents/subagents/project.ts + .agents/memory/project-profile.md for your project.");
-    console.log("  5. Codex discovers .agents/skills/agents-123 and ZCode discovers .zcode/skills/agents-123; optional OpenCode and Hermes skills are under .opencode/skills/ and .hermes/skills/.");
+    console.log("  5. Codex discovers .agents/skills/agents-123, ZCode discovers .zcode/skills/agents-123, and Claude Code discovers .claude/skills/agents-123; optional OpenCode and Hermes skills are under .opencode/skills/ and .hermes/skills/.");
   }
 }
 

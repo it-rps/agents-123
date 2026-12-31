@@ -5,6 +5,7 @@ import { project } from "./project";
 import {
   CHECKPOINT_DIR,
   EFFORT_LEVELS,
+  CLAUDE_HELPER_POLICY,
   HELPER_POLICY,
   HERMES_HELPER_POLICY,
   ZCODE_HELPER_POLICY,
@@ -37,9 +38,9 @@ const MEMORY_LEAN_MAX_LINES = 20;
 const MEMORY_LEAN_MAX_CHARS = 2000;
 const MEMORY_FULL_MAX_LINES = 40;
 const MEMORY_FULL_MAX_CHARS = 4000;
-type Harness = "opencode" | "hermes" | "codex" | "zcode";
+type Harness = "opencode" | "hermes" | "codex" | "zcode" | "claude";
 
-const USAGE = `Usage: tsx .agents/subagents/orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes|codex|zcode] [--full]
+const USAGE = `Usage: tsx .agents/subagents/orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes|codex|zcode|claude] [--full]
 
 Commands:
   (no args)             Validate roster + print plan, waves, ownership map, status
@@ -47,7 +48,7 @@ Commands:
                         (lean default caps: ${MEMORY_LEAN_MAX_LINES} lines / ${MEMORY_LEAN_MAX_CHARS} chars per memory file)
   --spawn <agentId>     Read-only pre-spawn gate: validate roster + dependencies + state,
                         then print SPAWN OK + the ready brief (SPAWN BLOCKED exits 1)
-  --harness <name>      Dispatch instructions for opencode (default), hermes, codex, or zcode
+  --harness <name>      Dispatch instructions for opencode (default), hermes, codex, zcode, or claude
   --full                With --resume/--spawn: use full memory caps (${MEMORY_FULL_MAX_LINES} lines / ${MEMORY_FULL_MAX_CHARS} chars)
   -h, --help            Show this help
 
@@ -56,6 +57,7 @@ With the default OpenCode harness, SPAWN OK means spawn immediately via subagent
 With --harness hermes, use delegate_task with the complete printed brief in context.
 With --harness codex, use Codex native spawn_agent with the complete printed brief.
 With --harness zcode, use the ZCode Agent tool with the complete printed brief; follow up with SendMessage.
+With --harness claude, use Claude Code's Agent tool with the complete printed brief; follow up with SendMessage.
 Never delegate or repeat the readiness check, and never do the work yourself.
 Non-zero SPAWN BLOCKED means do not spawn; inspect the stored child/session handle,
 then resume or steer it using the selected harness before starting duplicate work.
@@ -275,7 +277,7 @@ export function spawnIssues(
   const handleHint = harness === "hermes"
     ? session?.subagentID ? ` (subagent_id ${session.subagentID})` : ""
     : session?.sessionID
-      ? ` (${harness === "codex" || harness === "zcode" ? "agent_id" : "sessionID"} ${session.sessionID})`
+      ? ` (${harness === "codex" || harness === "zcode" || harness === "claude" ? "agent_id" : "sessionID"} ${session.sessionID})`
       : "";
   const resumeGuidance = harness === "hermes"
     ? "inspect delegate_task(action=\"list\"), then steer a running child or continue a finished/resumable child instead of duplicating it"
@@ -283,7 +285,9 @@ export function spawnIssues(
       ? "inspect the stored child with list_agents, then use send_message or followup_task instead of duplicating it"
       : harness === "zcode"
         ? "continue the stored subagent with SendMessage(to: <agent_id>) instead of spawning a new one; a new Agent call starts fresh"
-        : "resume the stored session via subagent({ sessionID }) instead of spawning a new one";
+        : harness === "claude"
+          ? "continue the stored subagent with SendMessage(to: <agent_id>, message: <follow-up>) instead of spawning a new one; a new Agent call starts fresh"
+          : "resume the stored session via subagent({ sessionID }) instead of spawning a new one";
 
   if (status === "completed") {
     issues.push(
@@ -419,6 +423,12 @@ export function zcodeDispatchType(agent: SubagentDefinition): string {
   return fs.existsSync(profile) ? agent.id : "general-purpose";
 }
 
+/** Claude Code `subagent_type` to pass to the Agent tool: a `.claude/agents/<id>.md` profile or the built-in general-purpose. */
+export function claudeDispatchType(agent: SubagentDefinition): string {
+  const profile = path.join(REPO_ROOT, ".claude", "agents", `${agent.id}.md`);
+  return fs.existsSync(profile) ? agent.id : "general-purpose";
+}
+
 function renderAgentBrief(
   agent: SubagentDefinition,
   state: OrchestrationState,
@@ -460,15 +470,18 @@ function renderAgentBrief(
         ? `${agent.model ?? "unset"} — advisory only; Hermes uses its configured delegation route`
         : harness === "zcode"
           ? `${agent.model ?? "unset"} — advisory only; the ZCode Agent tool has no model parameter, so effort is carried in this brief`
-          : agent.model
-            ? `${agent.model} — explicit override (standard: use the orchestrator's model for all subagents)`
-            : "unset — inherits orchestrator model (standard: every subagent shares the orchestrator model; effort is the differentiation lever)"
+          : harness === "claude"
+            ? `${agent.model ?? "unset"} — advisory only; the Claude Code Agent tool defaults to the orchestrator model; omit model unless deliberately overriding`
+            : agent.model
+              ? `${agent.model} — explicit override (standard: use the orchestrator's model for all subagents)`
+              : "unset — inherits orchestrator model (standard: every subagent shares the orchestrator model; effort is the differentiation lever)"
     }`,
   );
   lines.push(harness === "hermes"
     ? `Stored Hermes subagent_id: ${sessionLine}`
     : harness === "codex" ? `Stored Codex agent_id: ${sessionLine}`
-    : harness === "zcode" ? `Stored ZCode agent_id: ${sessionLine}` : `Stored session: ${sessionLine}`);
+    : harness === "zcode" ? `Stored ZCode agent_id: ${sessionLine}`
+    : harness === "claude" ? `Stored Claude agent_id: ${sessionLine}` : `Stored session: ${sessionLine}`);
   lines.push(`Checkpoint:     ${checkpoint}`);
   if (session?.updatedAt) lines.push(`Session update: ${session.updatedAt}`);
   if (session?.note) lines.push(`Session note:   ${session.note}`);
@@ -572,6 +585,24 @@ function renderAgentBrief(
     lines.push(`  g. Record durable lessons with npm run agents:learn -- ${agent.id} "<lesson>" only when appropriate; never store secrets.`);
     return lines.join("\n");
   }
+  if (harness === "claude") {
+    const agentType = claudeDispatchType(agent);
+    const effortArg = agent.effort ? `, effort: "${agent.effort}"` : "";
+    lines.push(sessionID
+      ? `  a. Existing Claude Code subagent: continue ${sessionID} with SendMessage(to: "${sessionID}", message: "<follow-up>") — it keeps its context. Do not duplicate its ownership with a new Agent call.`
+      : `  a. No Claude Code agent ID is stored for ${agent.id}; Claude Code has no guaranteed subagent listing, so rely on ${project.stateFile} and the orchestrator checkpoint before deciding whether a fresh gated dispatch is needed.`);
+    lines.push(
+      `  b. New subagent: the orchestrator calls Agent with subagent_type "${agentType}", description "${agent.id}: <short task>"${effortArg}, and prompt = this complete brief + the explicit task. Claude Code subagents start with a fresh context; background subagents return their agent ID and notify on completion.`,
+    );
+    lines.push(`  c. Read CLAUDE.md or AGENTS.md, the needed section of ${project.contractFile}, your definition .agents/subagents/${agent.id}.ts, ${project.stateFile}, checkpoint ${checkpoint}, and memory ${agentMemoryPath}; use targeted rg and bounded reads.`);
+    lines.push(`  d. Continue from the checkpoint's Next steps, update ${checkpoint} after milestones and before long gates, and return a terse handoff (<= 15 lines); the orchestrator relays it to the user.`);
+    lines.push(`  e. After the Agent call returns, the orchestrator records its agent ID as sessions.${agent.id}.sessionID and sets agents.${agent.id} to running. After review, update status and session state.`);
+    lines.push("  f. Claude Code subagent policy (applies to this subagent):");
+    for (const policyLine of CLAUDE_HELPER_POLICY) lines.push(`     - ${policyLine}`);
+    lines.push(`  g. At >= 40% of window.limit, checkpoint and report a split/handoff; only the top-level orchestrator dispatches roster work.`);
+    lines.push(`  h. Record durable lessons with npm run agents:learn -- ${agent.id} "<lesson>" only when appropriate; never store secrets.`);
+    return lines.join("\n");
+  }
   if (sessionID) {
     lines.push(
       `  a. Resume first: stored sessionID "${sessionID}" — reuse it via subagent({ sessionID }) if that session still exists (keeps context; cheapest). Start a new session only if resume fails.`,
@@ -655,8 +686,8 @@ function main(): void {
       sawHarness = true;
       const value = arg === "--harness" ? rawArgs[index + 1] : arg.slice("--harness=".length);
       if (arg === "--harness") index += 1;
-      if (value !== "opencode" && value !== "hermes" && value !== "codex" && value !== "zcode") {
-        console.error("--harness must be opencode, hermes, codex, or zcode");
+      if (value !== "opencode" && value !== "hermes" && value !== "codex" && value !== "zcode" && value !== "claude") {
+        console.error("--harness must be opencode, hermes, codex, zcode, or claude");
         process.exitCode = 1;
         return;
       }
@@ -673,7 +704,7 @@ function main(): void {
   const issues = validateRoster();
 
   if (args.includes("--resume") && args.includes("--spawn")) {
-    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes|codex|zcode] [--full]");
+    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes|codex|zcode|claude] [--full]");
     process.exitCode = 1;
     return;
   }
@@ -713,7 +744,7 @@ function main(): void {
     const rest = args.filter((arg) => arg !== "--spawn");
     if (rest.length !== 1 || rest[0]?.startsWith("--")) {
       console.error("SPAWN BLOCKED — --spawn requires exactly one <agentId>");
-      console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes|codex|zcode] [--full]");
+      console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes|codex|zcode|claude] [--full]");
       process.exitCode = 1;
       return;
     }
@@ -748,6 +779,11 @@ function main(): void {
       const agentType = zcodeDispatchType(agent);
       console.log(`Dispatch now: Agent(subagent_type: "${agentType}", description: "${requested}: <short task>", prompt: "<complete brief below>\\n\\nTASK: <explicit user request>")`);
       console.log("Use the ZCode Agent tool for exactly one roster agent. Subagents start with a fresh context and run in the background: record the returned agent ID as sessionID, wait for the completion notice, and relay the report. Follow up with SendMessage(to: <agent-id>). No further readiness check is needed.");
+    } else if (harness === "claude") {
+      const agentType = claudeDispatchType(agent);
+      const effortArg = agent.effort ? `, effort: "${agent.effort}"` : "";
+      console.log(`Dispatch now: Agent(subagent_type: "${agentType}", description: "${requested}: <short task>", prompt: "<complete brief below>\\n\\nTASK: <explicit user request>"${effortArg}, run_in_background: true)`);
+      console.log("Use the Claude Code Agent tool for exactly one roster agent. Subagents start with a fresh context; they run in the background by default and notify on completion: record the returned agent ID as sessionID, wait for the completion notice, and relay the report. Follow up with SendMessage(to: <agent-id>, message: <follow-up>). Never pass model unless the brief records a deliberate override. The orchestrator never writes or inspects app code itself (no Grep/Read/Edit outside .agents/contracts and .agents/state) — delegate and dispatch immediately. No further readiness check is needed.");
     } else {
       const dispatchAgent = dispatchAgentId(agent);
       console.log(
@@ -771,7 +807,7 @@ function main(): void {
 
   if (args.length > 0) {
     console.error(`Unknown argument${args.length > 1 ? "s" : ""}: ${args.join(" ")}`);
-    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes|codex|zcode] [--full]");
+    console.error("Usage: orchestrator.ts [--resume [agentId] | --spawn <agentId>] [--harness opencode|hermes|codex|zcode|claude] [--full]");
     process.exitCode = 1;
     return;
   }

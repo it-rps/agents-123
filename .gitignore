@@ -1,3 +1,13 @@
 .DS_Store
 node_modules/
 *.tgz
+
+# agent orchestration: local-only logs, state and per-agent checkpoints
+.agents/reports/logs/
+.agents/state/checkpoints/*.md
+!.agents/state/checkpoints/README.md
+!.agents/state/checkpoints/_template.md
+.agents/state/status.json
+.agents/state/archive/
+.agents/state/.prune.lock
+.agents/leak-guard.json

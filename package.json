@@ -2,7 +2,7 @@
   "name": "agents-123",
   "version": "1.2.0",
   "private": true,
-  "description": "Portable, self-learning subagent orchestration kit for Codex, ZCode, OpenCode, and Hermes: roster as code, waves, ownership, checkpoints, memory, HR/QA loop.",
+  "description": "Portable, self-learning subagent orchestration kit for Codex, ZCode, Claude Code, OpenCode, and Hermes: roster as code, waves, ownership, checkpoints, memory, HR/QA loop.",
   "bin": {
     "agents-123": "./subagents/setup.mjs",
     "agents-123-setup": "./subagents/setup.mjs"
@@ -13,7 +13,15 @@
   },
   "scripts": {
     "setup": "node subagents/setup.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "agents:plan": "tsx .agents/subagents/orchestrator.ts",
+    "agents:resume": "tsx .agents/subagents/orchestrator.ts --resume",
+    "agents:spawn": "tsx .agents/subagents/orchestrator.ts --spawn",
+    "agents:context": "node .agents/tools/context-usage.mjs",
+    "agents:learn": "tsx .agents/tools/agents-learn.ts",
+    "agents:prune": "node .agents/tools/agents-prune.mjs",
+    "agents:leak-check": "node .agents/tools/agents-leak-check.mjs",
+    "agents:setup": "node .agents/subagents/setup.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -22,5 +30,8 @@
     "subagents",
     "template",
     "README.md"
-  ]
+  ],
+  "devDependencies": {
+    "tsx": "^4.23.18"
+  }
 }
